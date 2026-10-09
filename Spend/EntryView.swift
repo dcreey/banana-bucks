@@ -200,6 +200,13 @@ struct EntryView: View {
             months = max(e.allocations.count, 2)
         } else {
             currency = fx.lastUsed
+            #if DEBUG
+            if let a = UserDefaults.standard.string(forKey: "demoAmount") {
+                amountText = a
+                note = UserDefaults.standard.string(forKey: "demoNote") ?? ""
+                return
+            }
+            #endif
             amountFocused = true
         }
     }

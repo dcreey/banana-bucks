@@ -17,7 +17,7 @@ struct OverviewView: View {
     @Query private var allocations: [Allocation]
     @Query private var expenses: [Expense]
     @Query(sort: \Trip.createdAt, order: .reverse) private var trips: [Trip]
-    @State private var scope = ReportScope.month
+    @State private var scope = ReportScope(rawValue: UserDefaults.standard.string(forKey: "demoScope") ?? "") ?? .month
     @State private var month = Date().monthStart
     @State private var weekStart = Date().weekStart
     @State private var selectedTrip: Trip?

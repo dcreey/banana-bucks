@@ -19,11 +19,29 @@ import SwiftData
 }
 
 struct RootView: View {
+    @Environment(\.modelContext) private var ctx
+    @Environment(CurrencyStore.self) private var fx
+    @State private var tab = 0
+    @State private var showDemoAdd = false
+
     var body: some View {
-        TabView {
-            OverviewView().tabItem { Label("Overview", systemImage: "chart.pie") }
-            ExpensesView().tabItem { Label("Expenses", systemImage: "list.bullet") }
-            SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }
+        TabView(selection: $tab) {
+            OverviewView().tabItem { Label("Overview", systemImage: "chart.pie") }.tag(0)
+            ExpensesView().tabItem { Label("Expenses", systemImage: "list.bullet") }.tag(1)
+            SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }.tag(2)
         }
+        #if DEBUG
+        .sheet(isPresented: $showDemoAdd) { EntryView() }
+        .task {
+            // Screenshot helpers, driven by launch arguments (-demoSeed YES -demoTab 1 ...). Debug builds only.
+            let d = UserDefaults.standard
+            if d.bool(forKey: "demoSeed") { DemoData.seed(ctx, fx: fx) }
+            tab = d.integer(forKey: "demoTab")
+            if d.bool(forKey: "demoAdd") {
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                showDemoAdd = true
+            }
+        }
+        #endif
     }
 }
