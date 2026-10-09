@@ -34,7 +34,7 @@ struct ExpensesView: View {
             }
             .contentMargins(.bottom, 80, for: .scrollContent)
             .navigationTitle("Expenses")
-            .overlay(alignment: .bottomTrailing) {
+            .overlay(alignment: .bottom) {
                 Button { showAdd = true } label: {
                     Label("Add expense", systemImage: "plus")
                         .font(.headline).padding(.horizontal, 18).padding(.vertical, 14)
