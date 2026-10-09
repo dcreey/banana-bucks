@@ -10,7 +10,7 @@ import SwiftData
                 .environment(fx)
                 .task { await fx.refreshIfStale() }
         }
-        .modelContainer(for: [Expense.self, Allocation.self])
+        .modelContainer(for: [Expense.self, Allocation.self, Trip.self])
     }
 }
 

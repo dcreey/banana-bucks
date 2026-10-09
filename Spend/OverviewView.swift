@@ -8,34 +8,67 @@ struct CategoryTotal: Identifiable {
     var id: String { name }
 }
 
+enum ReportScope: String, CaseIterable, Identifiable {
+    case month = "Month", week = "Week", trip = "Trip"
+    var id: String { rawValue }
+}
+
 struct OverviewView: View {
     @Query private var allocations: [Allocation]
+    @Query private var expenses: [Expense]
+    @Query(sort: \Trip.createdAt, order: .reverse) private var trips: [Trip]
+    @State private var scope = ReportScope.month
     @State private var month = Date().monthStart
+    @State private var weekStart = Date().weekStart
+    @State private var selectedTrip: Trip?
     @State private var showAdd = false
 
-    /// Reports read allocations (not transaction dates), so a spread expense lands in each month it covers.
+    private var activeTrip: Trip? { selectedTrip ?? trips.first }
+
+    /// Month reads allocations (a spread expense lands in each month it covers). Week and trip read the
+    /// whole expense: weeks go by transaction date, trips by membership.
     private var rows: [CategoryTotal] {
-        let inMonth = allocations.filter {
-            Calendar.current.isDate($0.monthStart, equalTo: month, toGranularity: .month)
+        let pairs: [(String, Double)]
+        switch scope {
+        case .month:
+            pairs = allocations
+                .filter { Calendar.current.isDate($0.monthStart, equalTo: month, toGranularity: .month) }
+                .map { ($0.expense?.category ?? "Other", $0.usd) }
+        case .week:
+            pairs = weekExpenses.filter { !$0.isSpread }.map { ($0.category, $0.usdAmount) }
+        case .trip:
+            pairs = (activeTrip?.expenses ?? []).map { ($0.category, $0.usdAmount) }
         }
-        return Dictionary(grouping: inMonth) { $0.expense?.category ?? "Other" }
-            .map { CategoryTotal(name: $0.key, total: $0.value.reduce(0) { $0 + $1.usd }) }
+        return Dictionary(grouping: pairs, by: \.0)
+            .map { CategoryTotal(name: $0.key, total: $0.value.reduce(0) { $0 + $1.1 }) }
             .sorted { $0.total > $1.total }
     }
+    private var weekExpenses: [Expense] {
+        expenses.filter { Calendar.current.isDate($0.date, equalTo: weekStart, toGranularity: .weekOfYear) }
+    }
+    private var hiddenSpread: Int { scope == .week ? weekExpenses.filter(\.isSpread).count : 0 }
     private var total: Double { rows.reduce(0) { $0 + $1.total } }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 24) {
-                    monthSwitcher
+                    Picker("Scope", selection: $scope) {
+                        ForEach(ReportScope.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    switcher
                     if rows.isEmpty {
-                        ContentUnavailableView("Nothing spent", systemImage: "leaf",
-                                               description: Text("No expenses in this month."))
+                        ContentUnavailableView(emptyTitle, systemImage: "leaf",
+                                               description: Text(emptyHint))
                             .padding(.top, 40)
                     } else {
                         donut
                         ranked
+                    }
+                    if hiddenSpread > 0 {
+                        Text("\(hiddenSpread) spread expense\(hiddenSpread == 1 ? "" : "s") not shown here; see Month.")
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 .padding(16)
@@ -52,16 +85,47 @@ struct OverviewView: View {
         }
     }
 
-    private var monthSwitcher: some View {
-        HStack {
-            Button { month = month.addingMonths(-1) } label: { Image(systemName: "chevron.left") }
-            Spacer()
-            Button { month = Date().monthStart } label: {
-                Text(month.formatted(.dateTime.month(.wide).year())).font(.headline)
+    private var emptyTitle: String { scope == .trip && trips.isEmpty ? "No trips yet" : "Nothing spent" }
+    private var emptyHint: String {
+        scope == .trip && trips.isEmpty ? "Pick or create a trip when adding an expense."
+            : "No expenses in this \(scope.rawValue.lowercased())."
+    }
+
+    @ViewBuilder private var switcher: some View {
+        switch scope {
+        case .month:
+            stepper(title: month.formatted(.dateTime.month(.wide).year()),
+                    back: { month = month.addingMonths(-1) },
+                    forward: { month = month.addingMonths(1) },
+                    reset: { month = Date().monthStart })
+        case .week:
+            let end = Calendar.current.date(byAdding: .day, value: 6, to: weekStart) ?? weekStart
+            stepper(title: "\(weekStart.formatted(.dateTime.month(.abbreviated).day())) – \(end.formatted(.dateTime.month(.abbreviated).day()))",
+                    back: { weekStart = weekStart.addingWeeks(-1) },
+                    forward: { weekStart = weekStart.addingWeeks(1) },
+                    reset: { weekStart = Date().weekStart })
+        case .trip:
+            if trips.isEmpty { EmptyView() } else {
+                Menu {
+                    ForEach(trips) { t in Button(t.name) { selectedTrip = t } }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(activeTrip?.name ?? "").font(.headline)
+                        Image(systemName: "chevron.up.chevron.down").font(.caption)
+                    }
+                }
             }
-            .buttonStyle(.plain)
+        }
+    }
+
+    private func stepper(title: String, back: @escaping () -> Void,
+                         forward: @escaping () -> Void, reset: @escaping () -> Void) -> some View {
+        HStack {
+            Button(action: back) { Image(systemName: "chevron.left") }
             Spacer()
-            Button { month = month.addingMonths(1) } label: { Image(systemName: "chevron.right") }
+            Button(action: reset) { Text(title).font(.headline) }.buttonStyle(.plain)
+            Spacer()
+            Button(action: forward) { Image(systemName: "chevron.right") }
         }
         .padding(.horizontal, 8)
     }
@@ -92,7 +156,7 @@ struct OverviewView: View {
                         Image(systemName: c.symbol).foregroundStyle(c.color).frame(width: 24)
                         Text(r.name)
                         Spacer()
-                        Text("\(Int((r.total / total * 100).rounded()))%").foregroundStyle(.secondary)
+                        Text("\(Int((r.total / total * 100).rounded()))%").foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
                         Text(usd(r.total)).monospacedDigit().lineLimit(1).fixedSize().frame(minWidth: 80, alignment: .trailing)
                     }
                     GeometryReader { g in
@@ -107,4 +171,9 @@ struct OverviewView: View {
         }
         .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemGroupedBackground)))
     }
+}
+
+extension Date {
+    var weekStart: Date { Calendar.current.dateInterval(of: .weekOfYear, for: self)?.start ?? self }
+    func addingWeeks(_ n: Int) -> Date { Calendar.current.date(byAdding: .weekOfYear, value: n, to: self) ?? self }
 }

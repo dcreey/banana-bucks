@@ -16,6 +16,10 @@ struct EntryView: View {
     @State private var spread = false
     @State private var months = 3
     @State private var showCurrencies = false
+    @State private var trip: Trip?
+    @State private var showNewTrip = false
+    @State private var newTripName = ""
+    @Query(sort: \Trip.createdAt, order: .reverse) private var trips: [Trip]
     @State private var loaded = false
     @FocusState private var amountFocused: Bool
 
@@ -42,6 +46,7 @@ struct EntryView: View {
                     categorySection
                     TextField("Note (optional)", text: $note)
                         .padding(14).background(card)
+                    tripRow
                     dateSection
                 }
                 .padding(16)
@@ -133,6 +138,34 @@ struct EntryView: View {
         }
     }
 
+    private var tripRow: some View {
+        HStack {
+            Text("Trip")
+            Spacer()
+            Menu {
+                Button("None") { trip = nil }
+                ForEach(trips) { t in Button(t.name) { trip = t } }
+                Divider()
+                Button("New trip…", systemImage: "plus") { newTripName = ""; showNewTrip = true }
+            } label: {
+                Text(trip?.name ?? "None")
+                Image(systemName: "chevron.up.chevron.down").font(.caption)
+            }
+        }
+        .padding(14).background(card)
+        .alert("New trip", isPresented: $showNewTrip) {
+            TextField("Name", text: $newTripName)
+            Button("Cancel", role: .cancel) {}
+            Button("Create") {
+                let name = newTripName.trimmingCharacters(in: .whitespaces)
+                guard !name.isEmpty else { return }
+                let t = Trip(name: name)
+                ctx.insert(t)
+                trip = t
+            }
+        }
+    }
+
     private var dateSection: some View {
         VStack(spacing: 0) {
             DatePicker("Date", selection: $date, displayedComponents: .date).padding(14)
@@ -160,6 +193,7 @@ struct EntryView: View {
             category = e.category
             note = e.note
             date = e.date
+            trip = e.trip
             spread = e.isSpread
             months = max(e.allocations.count, 2)
         } else {
@@ -181,7 +215,7 @@ struct EntryView: View {
             ctx.insert(e)
         }
         e.amount = amount; e.currency = currency; e.rate = rate; e.usdAmount = usdTotal
-        e.category = category; e.note = note; e.date = date
+        e.category = category; e.note = note; e.date = date; e.trip = trip
         let parts = Allocator.split(usdTotal, into: spread ? months : 1)
         for (i, part) in parts.enumerated() {
             e.allocations.append(Allocation(monthStart: date.monthStart.addingMonths(i), usd: part))

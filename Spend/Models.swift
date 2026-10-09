@@ -12,6 +12,7 @@ import SwiftData
     var category: String
     var note: String
     var date: Date
+    var trip: Trip?
     @Relationship(deleteRule: .cascade, inverse: \Allocation.expense)
     var allocations: [Allocation] = []
 
@@ -27,6 +28,16 @@ import SwiftData
     }
 
     var isSpread: Bool { allocations.count > 1 }
+}
+
+/// Optional grouping for expenses ("Japan 2026"). Deleting a trip keeps its expenses.
+@Model final class Trip {
+    var name: String
+    var createdAt: Date = Date()
+    @Relationship(deleteRule: .nullify, inverse: \Expense.trip)
+    var expenses: [Expense] = []
+
+    init(name: String) { self.name = name }
 }
 
 /// A slice of an expense's USD value assigned to one reporting month.

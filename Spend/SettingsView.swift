@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Environment(\.modelContext) private var ctx
     @Environment(CurrencyStore.self) private var fx
     @State private var confirmDelete = false
+    @Query(sort: \Trip.createdAt, order: .reverse) private var trips: [Trip]
 
     var body: some View {
         NavigationStack {
@@ -24,6 +25,14 @@ struct SettingsView: View {
                         }
                     }
                     .disabled(fx.isRefreshing)
+                }
+                if !trips.isEmpty {
+                    Section {
+                        ForEach(trips) { t in
+                            LabeledContent(t.name, value: "\(t.expenses.count) expenses")
+                        }
+                        .onDelete { $0.forEach { ctx.delete(trips[$0]) } }
+                    } header: { Text("Trips") } footer: { Text("Swipe to delete a trip. Its expenses are kept.") }
                 }
                 Section {
                     Button("Delete all expenses", role: .destructive) { confirmDelete = true }

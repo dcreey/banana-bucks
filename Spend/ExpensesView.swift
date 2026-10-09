@@ -32,12 +32,17 @@ struct ExpensesView: View {
                     }
                 }
             }
+            .contentMargins(.bottom, 80, for: .scrollContent)
             .navigationTitle("Expenses")
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { showAdd = true } label: { Image(systemName: "plus") }
-                        .accessibilityLabel("Add expense")
+            .overlay(alignment: .bottomTrailing) {
+                Button { showAdd = true } label: {
+                    Label("Add expense", systemImage: "plus")
+                        .font(.headline).padding(.horizontal, 18).padding(.vertical, 14)
+                        .background(Capsule().fill(Color.accentColor))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.15), radius: 6, y: 3)
                 }
+                .padding(16)
             }
             .sheet(isPresented: $showAdd) { EntryView() }
             .sheet(item: $editing) { EntryView(editing: $0) }
@@ -53,6 +58,7 @@ struct ExpensesView: View {
     private func row(_ e: Expense) -> some View {
         let c = Categories.info(e.category)
         var sub = e.currency == "USD" ? "" : e.amount.formatted(.currency(code: e.currency))
+        if let t = e.trip { sub += (sub.isEmpty ? "" : " · ") + t.name }
         if e.isSpread { sub += (sub.isEmpty ? "" : " · ") + "Spread over \(e.allocations.count) months" }
         return HStack(spacing: 12) {
             Image(systemName: c.symbol).foregroundStyle(c.color).frame(width: 28)
