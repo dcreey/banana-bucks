@@ -15,9 +15,14 @@ struct AppBackground: View {
         ZStack {
             Theme.deepGreen
             Image("Background").resizable().scaledToFill()
-            LinearGradient(colors: [Theme.deepGreen.opacity(0.55), Theme.deepGreen.opacity(0.75)],
-                           startPoint: .top, endPoint: .bottom)
         }
         .ignoresSafeArea()
+    }
+}
+
+extension Color {
+    init(hex: UInt32) {
+        self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
+                  blue: Double(hex & 0xFF) / 255)
     }
 }

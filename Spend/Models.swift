@@ -76,15 +76,15 @@ struct ExpenseCategory: Identifiable {
 
 enum Categories {
     static let all: [ExpenseCategory] = [
-        .init(name: "Food & Drink", symbol: "fork.knife", color: .orange),
-        .init(name: "Groceries", symbol: "cart", color: .green),
-        .init(name: "Lodging", symbol: "bed.double", color: .indigo),
-        .init(name: "Transportation", symbol: "car", color: .blue),
-        .init(name: "Flights", symbol: "airplane", color: .cyan),
-        .init(name: "Shopping", symbol: "bag", color: .pink),
-        .init(name: "Entertainment", symbol: "ticket", color: .purple),
-        .init(name: "US Expenses", symbol: "dollarsign.circle", color: .teal),
-        .init(name: "Other", symbol: "ellipsis.circle", color: .gray),
+        .init(name: "Food & Drink", symbol: "fork.knife", color: Color(hex: 0xF2B632)),
+        .init(name: "Groceries", symbol: "cart", color: Color(hex: 0x9BD45A)),
+        .init(name: "Lodging", symbol: "bed.double", color: Color(hex: 0x7FB9E8)),
+        .init(name: "Transportation", symbol: "car", color: Color(hex: 0x3FBFB0)),
+        .init(name: "Flights", symbol: "airplane", color: Color(hex: 0x8FA5F0)),
+        .init(name: "Shopping", symbol: "bag", color: Color(hex: 0xE58F6A)),
+        .init(name: "Entertainment", symbol: "ticket", color: Color(hex: 0xB796E0)),
+        .init(name: "US Expenses", symbol: "dollarsign.circle", color: Color(hex: 0xD9C9A0)),
+        .init(name: "Other", symbol: "ellipsis.circle", color: Color(hex: 0x9AAFB0)),
     ]
     static func info(_ name: String) -> ExpenseCategory {
         all.first { $0.name == name } ?? all[all.count - 1]
