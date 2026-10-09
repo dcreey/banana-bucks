@@ -72,6 +72,8 @@ struct ExpenseCategory: Identifiable {
     let symbol: String
     let color: Color
     var id: String { name }
+    /// Localized for display; `name` stays the English key stored in the database.
+    var title: String { tr(name) }
 }
 
 enum Categories {

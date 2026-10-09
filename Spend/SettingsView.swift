@@ -5,15 +5,23 @@ struct SettingsView: View {
     @Environment(\.modelContext) private var ctx
     @Environment(CurrencyStore.self) private var fx
     @State private var confirmDelete = false
+    @AppStorage("language") private var language = AppLanguage.es.rawValue
     @Query(sort: \Trip.createdAt, order: .reverse) private var trips: [Trip]
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
+                    Picker("Language", selection: $language) {
+                        ForEach(AppLanguage.allCases) { Text($0.label).tag($0.rawValue) }
+                    }
+                } header: { Text("Language").foregroundStyle(.white) }
+                .listRowBackground(Theme.card)
+                Section {
                     LabeledContent("Reporting currency", value: "USD")
                     LabeledContent("Exchange rates") {
-                        Text(fx.updated.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "Built-in estimates")
+                        Text(fx.updated.map { $0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Lang.locale)) }
+                             ?? tr("Built-in estimates"))
                             .foregroundStyle(.secondary)
                     }
                     Button {
@@ -30,7 +38,7 @@ struct SettingsView: View {
                 if !trips.isEmpty {
                     Section {
                         ForEach(trips) { t in
-                            LabeledContent(t.name, value: "\(t.expenses.count) expenses")
+                            LabeledContent(t.name, value: t.expenses.count == 1 ? tr("1 expense") : tr("%lld expenses", t.expenses.count))
                         }
                         .onDelete { $0.forEach { ctx.delete(trips[$0]) } }
                         Text("Swipe to delete a trip. Its expenses are kept.")

@@ -3,11 +3,13 @@ import SwiftData
 
 @main struct SpendApp: App {
     @State private var fx = CurrencyStore()
+    @AppStorage("language") private var language = AppLanguage.es.rawValue
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(fx)
+                .environment(\.locale, Locale(identifier: language))
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)
                 .task { await fx.refreshIfStale() }

@@ -22,6 +22,7 @@ struct EntryView: View {
     @Query(sort: \Trip.createdAt, order: .reverse) private var trips: [Trip]
     @State private var loaded = false
     @FocusState private var amountFocused: Bool
+    @AppStorage("language") private var language = AppLanguage.es.rawValue
 
     init(editing: Expense? = nil) { self.editing = editing }
 
@@ -104,7 +105,7 @@ struct EntryView: View {
                 ForEach(chips, id: \.self) { code in
                     chip(code, selected: code == currency) { currency = code }
                 }
-                chip("More…", selected: false) { showCurrencies = true }
+                chip(tr("More…"), selected: false) { showCurrencies = true }
             }
         }
     }
@@ -126,7 +127,7 @@ struct EntryView: View {
                 Button { category = c.name } label: {
                     VStack(spacing: 6) {
                         Image(systemName: c.symbol).font(.title3)
-                        Text(c.name).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(c.title).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 12)
                     .background(RoundedRectangle(cornerRadius: 12)
@@ -149,7 +150,7 @@ struct EntryView: View {
                 Divider()
                 Button("New trip…", systemImage: "plus") { newTripName = ""; showNewTrip = true }
             } label: {
-                Text(trip?.name ?? "None")
+                if let trip { Text(trip.name) } else { Text("None") }
                 Image(systemName: "chevron.up.chevron.down").font(.caption)
             }
         }
@@ -176,7 +177,7 @@ struct EntryView: View {
                 Divider().padding(.leading, 14)
                 Stepper("\(months) months", value: $months, in: 2...36).padding(14)
                 let start = date.monthStart, end = start.addingMonths(months - 1)
-                Text("\(usd(usdValue / Double(months)))/month · \(start.formatted(.dateTime.month(.abbreviated).year())) – \(end.formatted(.dateTime.month(.abbreviated).year()))")
+                Text("\(usd(usdValue / Double(months)))/month · \(start.formatted(.dateTime.month(.abbreviated).year().locale(Lang.locale))) – \(end.formatted(.dateTime.month(.abbreviated).year().locale(Lang.locale)))")
                     .font(.footnote).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding([.horizontal, .bottom], 14)
@@ -237,7 +238,7 @@ struct CurrencyPicker: View {
         guard !query.isEmpty else { return all }
         return all.filter {
             $0.localizedCaseInsensitiveContains(query)
-                || (Locale.current.localizedString(forCurrencyCode: $0) ?? "").localizedCaseInsensitiveContains(query)
+                || (Lang.locale.localizedString(forCurrencyCode: $0) ?? "").localizedCaseInsensitiveContains(query)
         }
     }
 
@@ -251,7 +252,7 @@ struct CurrencyPicker: View {
                     HStack {
                         VStack(alignment: .leading) {
                             Text(code).font(.body.weight(.medium))
-                            Text(Locale.current.localizedString(forCurrencyCode: code) ?? "")
+                            Text(Lang.locale.localizedString(forCurrencyCode: code) ?? "")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()

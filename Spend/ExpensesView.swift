@@ -6,6 +6,7 @@ struct ExpensesView: View {
     @Query(sort: \Expense.date, order: .reverse) private var expenses: [Expense]
     @State private var showAdd = false
     @State private var editing: Expense?
+    @AppStorage("language") private var language = AppLanguage.es.rawValue
 
     private var days: [(day: Date, items: [Expense])] {
         Dictionary(grouping: expenses) { Calendar.current.startOfDay(for: $0.date) }
@@ -58,20 +59,20 @@ struct ExpensesView: View {
     }
 
     private func title(_ day: Date) -> String {
-        Calendar.current.isDateInToday(day) ? "Today"
-            : Calendar.current.isDateInYesterday(day) ? "Yesterday"
-            : day.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+        Calendar.current.isDateInToday(day) ? tr("Today")
+            : Calendar.current.isDateInYesterday(day) ? tr("Yesterday")
+            : day.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().locale(Lang.locale))
     }
 
     private func row(_ e: Expense) -> some View {
         let c = Categories.info(e.category)
         var sub = e.currency == "USD" ? "" : e.amount.formatted(.currency(code: e.currency))
         if let t = e.trip { sub += (sub.isEmpty ? "" : " · ") + t.name }
-        if e.isSpread { sub += (sub.isEmpty ? "" : " · ") + "Spread over \(e.allocations.count) months" }
+        if e.isSpread { sub += (sub.isEmpty ? "" : " · ") + tr("Spread over %lld months", e.allocations.count) }
         return HStack(spacing: 12) {
             Image(systemName: c.symbol).foregroundStyle(c.color).frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
-                Text(e.note.isEmpty ? e.category : e.note)
+                Text(e.note.isEmpty ? c.title : e.note)
                 if !sub.isEmpty { Text(sub).font(.caption).foregroundStyle(.secondary) }
             }
             Spacer()

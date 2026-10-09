@@ -22,6 +22,7 @@ struct OverviewView: View {
     @State private var weekStart = Date().weekStart
     @State private var selectedTrip: Trip?
     @State private var showAdd = false
+    @AppStorage("language") private var language = AppLanguage.es.rawValue
 
     private var activeTrip: Trip? { selectedTrip ?? trips.first }
 
@@ -54,7 +55,7 @@ struct OverviewView: View {
             ScrollView {
                 VStack(spacing: 24) {
                     Picker("Scope", selection: $scope) {
-                        ForEach(ReportScope.allCases) { Text($0.rawValue).tag($0) }
+                        ForEach(ReportScope.allCases) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
                     }
                     .pickerStyle(.segmented)
                     .padding(4)
@@ -70,7 +71,8 @@ struct OverviewView: View {
                         ranked
                     }
                     if hiddenSpread > 0 {
-                        Text("\(hiddenSpread) spread expense\(hiddenSpread == 1 ? "" : "s") not shown here; see Month.")
+                        Text(hiddenSpread == 1 ? tr("1 spread expense not shown here; see Month.")
+                             : tr("%lld spread expenses not shown here; see Month.", hiddenSpread))
                             .font(.footnote).foregroundStyle(.secondary)
                             .padding(10).background(RoundedRectangle(cornerRadius: 10).fill(Theme.card))
                     }
@@ -92,22 +94,22 @@ struct OverviewView: View {
         }
     }
 
-    private var emptyTitle: String { scope == .trip && trips.isEmpty ? "No trips yet" : "Nothing spent" }
+    private var emptyTitle: String { tr(scope == .trip && trips.isEmpty ? "No trips yet" : "Nothing spent") }
     private var emptyHint: String {
-        scope == .trip && trips.isEmpty ? "Pick or create a trip when adding an expense."
-            : "No expenses in this \(scope.rawValue.lowercased())."
+        scope == .trip && trips.isEmpty ? tr("Pick or create a trip when adding an expense.")
+            : tr("No expenses in this \(scope.rawValue.lowercased()).")
     }
 
     @ViewBuilder private var switcher: some View {
         switch scope {
         case .month:
-            stepper(title: month.formatted(.dateTime.month(.wide).year()),
+            stepper(title: month.formatted(.dateTime.month(.wide).year().locale(Lang.locale)),
                     back: { month = month.addingMonths(-1) },
                     forward: { month = month.addingMonths(1) },
                     reset: { month = Date().monthStart })
         case .week:
             let end = Calendar.current.date(byAdding: .day, value: 6, to: weekStart) ?? weekStart
-            stepper(title: "\(weekStart.formatted(.dateTime.month(.abbreviated).day())) – \(end.formatted(.dateTime.month(.abbreviated).day()))",
+            stepper(title: "\(weekStart.formatted(.dateTime.month(.abbreviated).day().locale(Lang.locale))) – \(end.formatted(.dateTime.month(.abbreviated).day().locale(Lang.locale)))",
                     back: { weekStart = weekStart.addingWeeks(-1) },
                     forward: { weekStart = weekStart.addingWeeks(1) },
                     reset: { weekStart = Date().weekStart })
@@ -166,7 +168,7 @@ struct OverviewView: View {
                 VStack(spacing: 6) {
                     HStack(spacing: 12) {
                         Image(systemName: c.symbol).foregroundStyle(c.color).frame(width: 24)
-                        Text(r.name)
+                        Text(c.title)
                         Spacer()
                         Text("\(Int((r.total / total * 100).rounded()))%").foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
                         Text(usd(r.total)).monospacedDigit().lineLimit(1).fixedSize().frame(minWidth: 80, alignment: .trailing)
