@@ -8,6 +8,8 @@ import SwiftData
         WindowGroup {
             RootView()
                 .environment(fx)
+                .preferredColorScheme(.dark)
+                .tint(Theme.accent)
                 .task { await fx.refreshIfStale() }
         }
         .modelContainer(for: [Expense.self, Allocation.self, Trip.self])

@@ -57,11 +57,14 @@ struct OverviewView: View {
                         ForEach(ReportScope.allCases) { Text($0.rawValue).tag($0) }
                     }
                     .pickerStyle(.segmented)
+                    .padding(4)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
                     switcher
                     if rows.isEmpty {
                         ContentUnavailableView(emptyTitle, systemImage: "leaf",
                                                description: Text(emptyHint))
-                            .padding(.top, 40)
+                            .padding(24).frame(maxWidth: .infinity)
+                            .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
                     } else {
                         donut
                         ranked
@@ -69,12 +72,16 @@ struct OverviewView: View {
                     if hiddenSpread > 0 {
                         Text("\(hiddenSpread) spread expense\(hiddenSpread == 1 ? "" : "s") not shown here; see Month.")
                             .font(.footnote).foregroundStyle(.secondary)
+                            .padding(10).background(RoundedRectangle(cornerRadius: 10).fill(Theme.card))
                     }
                 }
                 .padding(16)
             }
-            .background(Color(.systemGroupedBackground))
+            .background(AppBackground())
             .navigationTitle("Overview")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Theme.deepGreen.opacity(0.92), for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button { showAdd = true } label: { Image(systemName: "plus") }
@@ -113,6 +120,8 @@ struct OverviewView: View {
                         Text(activeTrip?.name ?? "").font(.headline)
                         Image(systemName: "chevron.up.chevron.down").font(.caption)
                     }
+                    .padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
                 }
             }
         }
@@ -127,7 +136,8 @@ struct OverviewView: View {
             Spacer()
             Button(action: forward) { Image(systemName: "chevron.right") }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
     }
 
     private var donut: some View {
@@ -137,6 +147,8 @@ struct OverviewView: View {
                 .foregroundStyle(Categories.info(r.name).color)
         }
         .frame(height: 230)
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: 20).fill(Theme.card))
         .chartLegend(.hidden)
         .overlay {
             VStack(spacing: 2) {
@@ -169,7 +181,7 @@ struct OverviewView: View {
                 if i < rows.count - 1 { Divider().padding(.leading, 50) }
             }
         }
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemGroupedBackground)))
+        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
     }
 }
 

@@ -22,23 +22,31 @@ struct ExpensesView: View {
                 } else {
                     List {
                         ForEach(days, id: \.day) { group in
-                            Section(header: Text(title(group.day))) {
+                            Section(header: Text(title(group.day)).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                                .padding(.horizontal, 12).padding(.vertical, 5)
+                                .background(Capsule().fill(Theme.card))) {
                                 ForEach(group.items) { e in
                                     Button { editing = e } label: { row(e) }.foregroundStyle(.primary)
                                 }
                                 .onDelete { idx in idx.forEach { ctx.delete(group.items[$0]) } }
+                                .listRowBackground(Theme.card)
                             }
                         }
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(AppBackground())
             .contentMargins(.bottom, 80, for: .scrollContent)
             .navigationTitle("Expenses")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Theme.deepGreen.opacity(0.92), for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .overlay(alignment: .bottom) {
                 Button { showAdd = true } label: {
                     Label("Add expense", systemImage: "plus")
                         .font(.headline).padding(.horizontal, 18).padding(.vertical, 14)
-                        .background(Capsule().fill(Color.accentColor))
+                        .background(Capsule().fill(Theme.teal))
                         .foregroundStyle(.white)
                         .shadow(color: .black.opacity(0.15), radius: 6, y: 3)
                 }

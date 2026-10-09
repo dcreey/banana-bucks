@@ -10,7 +10,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Currency") {
+                Section {
                     LabeledContent("Reporting currency", value: "USD")
                     LabeledContent("Exchange rates") {
                         Text(fx.updated.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "Built-in estimates")
@@ -25,22 +25,32 @@ struct SettingsView: View {
                         }
                     }
                     .disabled(fx.isRefreshing)
-                }
+                } header: { Text("Currency").foregroundStyle(.white) }
+                .listRowBackground(Theme.card)
                 if !trips.isEmpty {
                     Section {
                         ForEach(trips) { t in
                             LabeledContent(t.name, value: "\(t.expenses.count) expenses")
                         }
                         .onDelete { $0.forEach { ctx.delete(trips[$0]) } }
-                    } header: { Text("Trips") } footer: { Text("Swipe to delete a trip. Its expenses are kept.") }
+                        Text("Swipe to delete a trip. Its expenses are kept.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } header: { Text("Trips").foregroundStyle(.white) }
+                    .listRowBackground(Theme.card)
                 }
                 Section {
                     Button("Delete all expenses", role: .destructive) { confirmDelete = true }
-                } footer: {
                     Text("Everything is stored on this device only. Rates come from open.er-api.com and are cached, so adding expenses works offline.")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
+                .listRowBackground(Theme.card)
             }
+            .scrollContentBackground(.hidden)
+            .background(AppBackground())
             .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Theme.deepGreen.opacity(0.92), for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .confirmationDialog("Delete every expense?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete all", role: .destructive) { try? ctx.delete(model: Expense.self) }
             }

@@ -52,7 +52,7 @@ struct EntryView: View {
                 .padding(16)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Color(.systemGroupedBackground))
+            .background(AppBackground())
             .navigationTitle(editing == nil ? "New expense" : "Edit expense")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
@@ -70,7 +70,7 @@ struct EntryView: View {
         }
     }
 
-    private var card: some View { RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemGroupedBackground)) }
+    private var card: some View { RoundedRectangle(cornerRadius: 12).fill(Theme.card) }
 
     private var amountSection: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -94,7 +94,8 @@ struct EntryView: View {
                 .font(.subheadline).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 4)
+        .padding(14)
+        .background(card)
     }
 
     private var currencySection: some View {
@@ -112,8 +113,8 @@ struct EntryView: View {
         Button(action: action) {
             Text(title).font(.subheadline.weight(.medium))
                 .padding(.horizontal, 14).padding(.vertical, 8)
-                .background(Capsule().fill(selected ? Color.accentColor : Color(.secondarySystemGroupedBackground)))
-                .foregroundStyle(selected ? Color.white : Color.primary)
+                .background(Capsule().fill(selected ? Theme.cardSelected : Theme.card))
+                .foregroundStyle(Color.white)
         }
         .buttonStyle(.plain)
     }
@@ -129,9 +130,9 @@ struct EntryView: View {
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 12)
                     .background(RoundedRectangle(cornerRadius: 12)
-                        .fill(on ? c.color.opacity(0.18) : Color(.secondarySystemGroupedBackground)))
+                        .fill(on ? c.color.opacity(0.35) : Theme.card))
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? c.color : .clear, lineWidth: 1.5))
-                    .foregroundStyle(on ? c.color : Color.primary)
+                    .foregroundStyle(.white)
                 }
                 .buttonStyle(.plain)
             }
