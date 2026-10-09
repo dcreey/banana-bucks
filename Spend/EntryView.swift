@@ -1,0 +1,235 @@
+import SwiftUI
+import SwiftData
+
+struct EntryView: View {
+    @Environment(\.modelContext) private var ctx
+    @Environment(\.dismiss) private var dismiss
+    @Environment(CurrencyStore.self) private var fx
+
+    let editing: Expense?
+
+    @State private var amountText = ""
+    @State private var currency = "USD"
+    @State private var category = Categories.all[0].name
+    @State private var note = ""
+    @State private var date = Date()
+    @State private var spread = false
+    @State private var months = 3
+    @State private var showCurrencies = false
+    @State private var loaded = false
+    @FocusState private var amountFocused: Bool
+
+    init(editing: Expense? = nil) { self.editing = editing }
+
+    private var amount: Double { Double(amountText.replacingOccurrences(of: ",", with: ".")) ?? 0 }
+    private var rate: Double {
+        if let editing, editing.currency == currency { return editing.rate }
+        return fx.rate(for: currency)
+    }
+    private var usdValue: Double { amount / rate }
+    private var chips: [String] {
+        var c = Array(fx.recents.prefix(4))
+        if !c.contains(currency) { c.insert(currency, at: 0) }
+        return c
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 20) {
+                    amountSection
+                    currencySection
+                    categorySection
+                    TextField("Note (optional)", text: $note)
+                        .padding(14).background(card)
+                    dateSection
+                }
+                .padding(16)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle(editing == nil ? "New expense" : "Edit expense")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .safeAreaInset(edge: .bottom) {
+                Button(action: save) { Text("Save").frame(maxWidth: .infinity) }
+                    .buttonStyle(.borderedProminent).controlSize(.large)
+                    .disabled(amount <= 0)
+                    .padding(.horizontal, 16).padding(.vertical, 8)
+                    .background(.bar)
+            }
+            .sheet(isPresented: $showCurrencies) {
+                CurrencyPicker(selection: $currency).environment(fx)
+            }
+            .onAppear(perform: load)
+        }
+    }
+
+    private var card: some View { RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemGroupedBackground)) }
+
+    private var amountSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(currency).font(.title3.weight(.medium)).foregroundStyle(.secondary)
+                TextField("0", text: $amountText)
+                    .font(.system(size: 44, weight: .semibold, design: .rounded))
+                    .keyboardType(.decimalPad)
+                    .focused($amountFocused)
+                    .onChange(of: amountText) { _, v in
+                        var seenSep = false
+                        let cleaned = v.filter { ch in
+                            if ch.isNumber { return true }
+                            if (ch == "." || ch == ","), !seenSep { seenSep = true; return true }
+                            return false
+                        }
+                        if cleaned != v { amountText = cleaned }
+                    }
+            }
+            Text(currency == "USD" || amount <= 0 ? " " : "≈ \(usd(usdValue))")
+                .font(.subheadline).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 4)
+    }
+
+    private var currencySection: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(chips, id: \.self) { code in
+                    chip(code, selected: code == currency) { currency = code }
+                }
+                chip("More…", selected: false) { showCurrencies = true }
+            }
+        }
+    }
+
+    private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.subheadline.weight(.medium))
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .background(Capsule().fill(selected ? Color.accentColor : Color(.secondarySystemGroupedBackground)))
+                .foregroundStyle(selected ? Color.white : Color.primary)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var categorySection: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+            ForEach(Categories.all) { c in
+                let on = c.name == category
+                Button { category = c.name } label: {
+                    VStack(spacing: 6) {
+                        Image(systemName: c.symbol).font(.title3)
+                        Text(c.name).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 12)
+                    .background(RoundedRectangle(cornerRadius: 12)
+                        .fill(on ? c.color.opacity(0.18) : Color(.secondarySystemGroupedBackground)))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? c.color : .clear, lineWidth: 1.5))
+                    .foregroundStyle(on ? c.color : Color.primary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var dateSection: some View {
+        VStack(spacing: 0) {
+            DatePicker("Date", selection: $date, displayedComponents: .date).padding(14)
+            Divider().padding(.leading, 14)
+            Toggle("Spread across months", isOn: $spread.animation()).padding(14)
+            if spread {
+                Divider().padding(.leading, 14)
+                Stepper("\(months) months", value: $months, in: 2...36).padding(14)
+                let start = date.monthStart, end = start.addingMonths(months - 1)
+                Text("\(usd(usdValue / Double(months)))/month · \(start.formatted(.dateTime.month(.abbreviated).year())) – \(end.formatted(.dateTime.month(.abbreviated).year()))")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding([.horizontal, .bottom], 14)
+            }
+        }
+        .background(card)
+    }
+
+    private func load() {
+        guard !loaded else { return }
+        loaded = true
+        if let e = editing {
+            amountText = e.amount.rounded() == e.amount ? String(Int(e.amount)) : String(e.amount)
+            currency = e.currency
+            category = e.category
+            note = e.note
+            date = e.date
+            spread = e.isSpread
+            months = max(e.allocations.count, 2)
+        } else {
+            currency = fx.lastUsed
+            amountFocused = true
+        }
+    }
+
+    private func save() {
+        let usdTotal = (usdValue * 100).rounded() / 100
+        let e: Expense
+        if let editing {
+            e = editing
+            e.allocations.forEach(ctx.delete)
+            e.allocations = []
+        } else {
+            e = Expense(amount: amount, currency: currency, rate: rate, usdAmount: usdTotal,
+                        category: category, note: note, date: date)
+            ctx.insert(e)
+        }
+        e.amount = amount; e.currency = currency; e.rate = rate; e.usdAmount = usdTotal
+        e.category = category; e.note = note; e.date = date
+        let parts = Allocator.split(usdTotal, into: spread ? months : 1)
+        for (i, part) in parts.enumerated() {
+            e.allocations.append(Allocation(monthStart: date.monthStart.addingMonths(i), usd: part))
+        }
+        fx.noteUsed(currency)
+        dismiss()
+    }
+}
+
+struct CurrencyPicker: View {
+    @Binding var selection: String
+    @Environment(\.dismiss) private var dismiss
+    @Environment(CurrencyStore.self) private var fx
+    @State private var query = ""
+
+    private var codes: [String] {
+        let all = fx.allCodes
+        guard !query.isEmpty else { return all }
+        return all.filter {
+            $0.localizedCaseInsensitiveContains(query)
+                || (Locale.current.localizedString(forCurrencyCode: $0) ?? "").localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List(codes, id: \.self) { code in
+                Button {
+                    selection = code
+                    dismiss()
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(code).font(.body.weight(.medium))
+                            Text(Locale.current.localizedString(forCurrencyCode: code) ?? "")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if code == selection { Image(systemName: "checkmark") }
+                    }
+                }
+                .foregroundStyle(.primary)
+            }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
+            .navigationTitle("Currency")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+        }
+        .presentationDetents([.large])
+    }
+}

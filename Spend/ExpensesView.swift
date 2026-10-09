@@ -1,0 +1,67 @@
+import SwiftUI
+import SwiftData
+
+struct ExpensesView: View {
+    @Environment(\.modelContext) private var ctx
+    @Query(sort: \Expense.date, order: .reverse) private var expenses: [Expense]
+    @State private var showAdd = false
+    @State private var editing: Expense?
+
+    private var days: [(day: Date, items: [Expense])] {
+        Dictionary(grouping: expenses) { Calendar.current.startOfDay(for: $0.date) }
+            .map { (day: $0.key, items: $0.value) }
+            .sorted { $0.day > $1.day }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if expenses.isEmpty {
+                    ContentUnavailableView("No expenses yet", systemImage: "tray",
+                                           description: Text("Tap + to add your first one."))
+                } else {
+                    List {
+                        ForEach(days, id: \.day) { group in
+                            Section(header: Text(title(group.day))) {
+                                ForEach(group.items) { e in
+                                    Button { editing = e } label: { row(e) }.foregroundStyle(.primary)
+                                }
+                                .onDelete { idx in idx.forEach { ctx.delete(group.items[$0]) } }
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Expenses")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { showAdd = true } label: { Image(systemName: "plus") }
+                        .accessibilityLabel("Add expense")
+                }
+            }
+            .sheet(isPresented: $showAdd) { EntryView() }
+            .sheet(item: $editing) { EntryView(editing: $0) }
+        }
+    }
+
+    private func title(_ day: Date) -> String {
+        Calendar.current.isDateInToday(day) ? "Today"
+            : Calendar.current.isDateInYesterday(day) ? "Yesterday"
+            : day.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+    }
+
+    private func row(_ e: Expense) -> some View {
+        let c = Categories.info(e.category)
+        var sub = e.currency == "USD" ? "" : e.amount.formatted(.currency(code: e.currency))
+        if e.isSpread { sub += (sub.isEmpty ? "" : " · ") + "Spread over \(e.allocations.count) months" }
+        return HStack(spacing: 12) {
+            Image(systemName: c.symbol).foregroundStyle(c.color).frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(e.note.isEmpty ? e.category : e.note)
+                if !sub.isEmpty { Text(sub).font(.caption).foregroundStyle(.secondary) }
+            }
+            Spacer()
+            Text(usd(e.usdAmount)).monospacedDigit()
+        }
+    }
+}
