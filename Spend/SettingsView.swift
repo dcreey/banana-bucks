@@ -9,10 +9,8 @@ struct SettingsView: View {
     @Query(sort: \Trip.createdAt, order: .reverse) private var allTrips: [Trip]
     @Query(sort: \Profile.createdAt) private var profiles: [Profile]
     @AppStorage("activeProfile") private var activeID = ""
-    @State private var renaming: Profile?
-    @State private var renameText = ""
+    @State private var editing: Profile?
     @State private var showNew = false
-    @State private var newName = ""
     @State private var pendingDelete: Profile?
 
     private var current: Profile? { profiles.active(activeID) }
@@ -25,18 +23,19 @@ struct SettingsView: View {
                     ForEach(profiles) { p in
                         Button { activeID = p.id.uuidString } label: {
                             HStack {
+                                ProfileAvatar(profile: p, size: 32)
                                 Text(p.name)
                                 Spacer()
                                 if p.id == current?.id { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
                             }
                         }
                         .foregroundStyle(.white)
-                        .contextMenu { Button("Rename") { renameText = p.name; renaming = p } }
-                        .swipeActions(edge: .leading) { Button("Rename") { renameText = p.name; renaming = p }.tint(Theme.teal) }
+                        .contextMenu { Button("Edit") { editing = p } }
+                        .swipeActions(edge: .leading) { Button("Edit") { editing = p }.tint(Theme.teal) }
                         .deleteDisabled(profiles.count <= 1)
                     }
                     .onDelete { idx in pendingDelete = idx.first.map { profiles[$0] } }
-                    Button("New profile…") { newName = ""; showNew = true }
+                    Button("New profile…") { showNew = true }
                         .buttonStyle(YellowButtonStyle())
                         .frame(maxWidth: .infinity)
                     Text("Each profile has its own expenses and trips.")
@@ -108,25 +107,8 @@ struct SettingsView: View {
                     pendingDelete = nil
                 }
             } message: { Text("Its expenses will be deleted.") }
-            .alert("New profile", isPresented: $showNew) {
-                TextField("Name", text: $newName)
-                Button("Cancel", role: .cancel) {}
-                Button("Create") {
-                    let name = newName.trimmingCharacters(in: .whitespaces)
-                    guard !name.isEmpty else { return }
-                    let p = Profile(name: name)
-                    ctx.insert(p)
-                    activeID = p.id.uuidString
-                }
-            }
-            .alert("Rename profile", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-                TextField("Name", text: $renameText)
-                Button("Cancel", role: .cancel) {}
-                Button("Save") {
-                    let name = renameText.trimmingCharacters(in: .whitespaces)
-                    if !name.isEmpty { renaming?.name = name }
-                }
-            }
+            .sheet(isPresented: $showNew) { ProfileEditor(profile: nil) }
+            .sheet(item: $editing) { ProfileEditor(profile: $0) }
         }
     }
 }

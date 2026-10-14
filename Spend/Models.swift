@@ -46,6 +46,8 @@ import SwiftData
 @Model final class Profile {
     var id: UUID = UUID()
     var name: String
+    /// Small square JPEG shown next to the name.
+    @Attribute(.externalStorage) var photo: Data?
     var createdAt: Date = Date()
     @Relationship(deleteRule: .cascade, inverse: \Expense.profile) var expenses: [Expense] = []
     @Relationship(deleteRule: .cascade, inverse: \Trip.profile) var trips: [Trip] = []

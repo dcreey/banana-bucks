@@ -60,7 +60,7 @@ struct EntryView: View {
             .background(AppBackground())
             .navigationTitle(editing == nil ? "New expense" : "Edit expense")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { CancelToolbarItem { dismiss() } }
             .safeAreaInset(edge: .bottom) {
                 Button(action: save) { Text("Save").frame(maxWidth: .infinity) }
                     .buttonStyle(YellowButtonStyle())
@@ -135,9 +135,8 @@ struct EntryView: View {
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 12)
                     .background(RoundedRectangle(cornerRadius: 12)
-                        .fill(on ? c.color.opacity(0.35) : Theme.card))
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? c.color : .clear, lineWidth: 1.5))
-                    .foregroundStyle(.white)
+                        .fill(on ? c.color : Theme.card))
+                    .foregroundStyle(on ? Theme.deepGreen : Color.white)
                 }
                 .buttonStyle(.plain)
             }

@@ -8,7 +8,6 @@ struct ProfileMenu: View {
     @AppStorage("activeProfile") private var activeID = ""
     @AppStorage("language") private var language = AppLanguage.es.rawValue
     @State private var showNew = false
-    @State private var newName = ""
 
     var body: some View {
         let current = profiles.active(activeID)
@@ -19,21 +18,14 @@ struct ProfileMenu: View {
                 }
             }
             Divider()
-            Button("New profile…", systemImage: "plus") { newName = ""; showNew = true }
+            Button("New profile…", systemImage: "plus") { showNew = true }
         } label: {
-            Label(current?.name ?? tr("Profile"), systemImage: "person.crop.circle")
-                .lineLimit(1).frame(maxWidth: 150)
-        }
-        .alert("New profile", isPresented: $showNew) {
-            TextField("Name", text: $newName)
-            Button("Cancel", role: .cancel) {}
-            Button("Create") {
-                let name = newName.trimmingCharacters(in: .whitespaces)
-                guard !name.isEmpty else { return }
-                let p = Profile(name: name)
-                ctx.insert(p)
-                activeID = p.id.uuidString
+            HStack(spacing: 6) {
+                ProfileAvatar(profile: current, size: 24)
+                Text(current?.name ?? tr("Profile")).lineLimit(1)
             }
+            .frame(maxWidth: 170)
         }
+        .sheet(isPresented: $showNew) { ProfileEditor(profile: nil) }
     }
 }
