@@ -146,13 +146,13 @@ struct OverviewView: View {
                         Image(systemName: c.symbol).foregroundStyle(c.color).frame(width: 24)
                         Text(c.title)
                         Spacer()
-                        Text("\(Int((r.total / total * 100).rounded()))%").foregroundStyle(.secondary)
+                        Text("\(total > 0 ? Int((r.total / total * 100).rounded()) : 0)%").foregroundStyle(.secondary)
                             .frame(width: 44, alignment: .trailing)
                         Text(usd(r.total)).monospacedDigit().lineLimit(1).fixedSize().frame(minWidth: 80, alignment: .trailing)
                     }
                     GeometryReader { g in
                         Capsule().fill(c.color.opacity(0.85))
-                            .frame(width: g.size.width * r.total / (rows.first?.total ?? 1), height: 4)
+                            .frame(width: g.size.width * (max(rows.first?.total ?? 0, 0) > 0 ? max(r.total, 0) / rows[0].total : 0), height: 4)
                     }
                     .frame(height: 4)
                 }
