@@ -14,18 +14,22 @@ struct EntryView: View {
     @State private var note = ""
     @State private var date = Date()
     @State private var spread = false
-    @State private var months = 3
+    @State private var spreadDates: [SpreadDate] = []
     @State private var showCurrencies = false
     @State private var trip: Trip?
     @State private var showNewTrip = false
     @State private var newTripName = ""
-    @Query(sort: \Trip.createdAt, order: .reverse) private var trips: [Trip]
+    @Query(sort: \Trip.createdAt, order: .reverse) private var allTrips: [Trip]
+    @Query(sort: \Profile.createdAt) private var profiles: [Profile]
+    @AppStorage("activeProfile") private var activeID = ""
     @State private var loaded = false
     @FocusState private var amountFocused: Bool
     @AppStorage("language") private var language = AppLanguage.es.rawValue
 
     init(editing: Expense? = nil) { self.editing = editing }
 
+    private var currentProfile: Profile? { editing?.profile ?? profiles.active(activeID) }
+    private var trips: [Trip] { allTrips.filter { $0.profile?.id == currentProfile?.id } }
     private var amount: Double { Double(amountText.replacingOccurrences(of: ",", with: ".")) ?? 0 }
     private var rate: Double {
         if let editing, editing.currency == currency { return editing.rate }
@@ -59,7 +63,7 @@ struct EntryView: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .safeAreaInset(edge: .bottom) {
                 Button(action: save) { Text("Save").frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
+                    .buttonStyle(YellowButtonStyle())
                     .disabled(amount <= 0)
                     .padding(.horizontal, 16).padding(.vertical, 8)
                     .background(.bar)
@@ -114,8 +118,8 @@ struct EntryView: View {
         Button(action: action) {
             Text(title).font(.subheadline.weight(.medium))
                 .padding(.horizontal, 14).padding(.vertical, 8)
-                .background(Capsule().fill(selected ? Theme.cardSelected : Theme.card))
-                .foregroundStyle(Color.white)
+                .background(Capsule().fill(selected ? Theme.yellow : Theme.card))
+                .foregroundStyle(selected ? Theme.deepGreen : Color.white)
         }
         .buttonStyle(.plain)
     }
@@ -162,6 +166,7 @@ struct EntryView: View {
                 let name = newTripName.trimmingCharacters(in: .whitespaces)
                 guard !name.isEmpty else { return }
                 let t = Trip(name: name)
+                t.profile = currentProfile
                 ctx.insert(t)
                 trip = t
             }
@@ -172,12 +177,34 @@ struct EntryView: View {
         VStack(spacing: 0) {
             DatePicker("Date", selection: $date, displayedComponents: .date).padding(14)
             Divider().padding(.leading, 14)
-            Toggle("Spread across months", isOn: $spread.animation()).padding(14)
+            Toggle("Spread across dates", isOn: $spread.animation()).padding(14)
+                .onChange(of: spread) { _, on in
+                    if on && spreadDates.count < 2 {
+                        spreadDates = [SpreadDate(date: date), SpreadDate(date: date.addingMonths(1))]
+                    }
+                }
             if spread {
+                ForEach($spreadDates) { $item in
+                    Divider().padding(.leading, 14)
+                    HStack {
+                        DatePicker("Date", selection: $item.date, displayedComponents: .date)
+                        if spreadDates.count > 2 {
+                            Button { spreadDates.removeAll { $0.id == item.id } } label: {
+                                Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(14)
+                }
                 Divider().padding(.leading, 14)
-                Stepper("\(months) months", value: $months, in: 2...36).padding(14)
-                let start = date.monthStart, end = start.addingMonths(months - 1)
-                Text("\(usd(usdValue / Double(months)))/month · \(start.formatted(.dateTime.month(.abbreviated).year().locale(Lang.locale))) – \(end.formatted(.dateTime.month(.abbreviated).year().locale(Lang.locale)))")
+                Button {
+                    let next = (spreadDates.map(\.date).max() ?? date).addingMonths(1)
+                    spreadDates.append(SpreadDate(date: next))
+                } label: { Label("Add date", systemImage: "plus") }
+                    .buttonStyle(YellowButtonStyle())
+                    .frame(maxWidth: .infinity).padding(14)
+                Text("\(tr("%@ per date", usd(usdValue / Double(max(spreadDates.count, 1)))))")
                     .font(.footnote).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding([.horizontal, .bottom], 14)
@@ -197,13 +224,18 @@ struct EntryView: View {
             date = e.date
             trip = e.trip
             spread = e.isSpread
-            months = max(e.allocations.count, 2)
+            if e.isSpread { spreadDates = e.allocations.map(\.when).sorted().map { SpreadDate(date: $0) } }
         } else {
             currency = fx.lastUsed
             #if DEBUG
             if let a = UserDefaults.standard.string(forKey: "demoAmount") {
                 amountText = a
                 note = UserDefaults.standard.string(forKey: "demoNote") ?? ""
+                if UserDefaults.standard.bool(forKey: "demoSpread") {
+                    spread = true
+                    spreadDates = [SpreadDate(date: date), SpreadDate(date: date.addingMonths(1)),
+                                   SpreadDate(date: date.addingMonths(3))]
+                }
                 return
             }
             #endif
@@ -222,16 +254,26 @@ struct EntryView: View {
             e = Expense(amount: amount, currency: currency, rate: rate, usdAmount: usdTotal,
                         category: category, note: note, date: date)
             ctx.insert(e)
+            e.profile = currentProfile
         }
         e.amount = amount; e.currency = currency; e.rate = rate; e.usdAmount = usdTotal
         e.category = category; e.note = note; e.date = date; e.trip = trip
-        let parts = Allocator.split(usdTotal, into: spread ? months : 1)
-        for (i, part) in parts.enumerated() {
-            e.allocations.append(Allocation(monthStart: date.monthStart.addingMonths(i), usd: part))
+        if spread && spreadDates.count > 1 {
+            let dates = spreadDates.map(\.date).sorted()
+            for (d, part) in zip(dates, Allocator.split(usdTotal, into: dates.count)) {
+                e.allocations.append(Allocation(monthStart: d.monthStart, usd: part, date: d))
+            }
+        } else {
+            e.allocations.append(Allocation(monthStart: date.monthStart, usd: usdTotal, date: date))
         }
         fx.noteUsed(currency)
         dismiss()
     }
+}
+
+struct SpreadDate: Identifiable {
+    let id = UUID()
+    var date: Date
 }
 
 struct CurrencyPicker: View {

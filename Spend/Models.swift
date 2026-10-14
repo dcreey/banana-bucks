@@ -13,6 +13,7 @@ import SwiftData
     var note: String
     var date: Date
     var trip: Trip?
+    var profile: Profile?
     @Relationship(deleteRule: .cascade, inverse: \Allocation.expense)
     var allocations: [Allocation] = []
 
@@ -34,21 +35,43 @@ import SwiftData
 @Model final class Trip {
     var name: String
     var createdAt: Date = Date()
+    var profile: Profile?
     @Relationship(deleteRule: .nullify, inverse: \Expense.trip)
     var expenses: [Expense] = []
 
     init(name: String) { self.name = name }
 }
 
+/// A separate set of expenses and trips (e.g. Personal, Work). Nothing is shared between profiles.
+@Model final class Profile {
+    var id: UUID = UUID()
+    var name: String
+    var createdAt: Date = Date()
+    @Relationship(deleteRule: .cascade, inverse: \Expense.profile) var expenses: [Expense] = []
+    @Relationship(deleteRule: .cascade, inverse: \Trip.profile) var trips: [Trip] = []
+
+    init(name: String) { self.name = name }
+}
+
+extension Collection where Element == Profile {
+    /// The profile whose id is stored under "activeProfile", falling back to the first one.
+    func active(_ id: String) -> Profile? { first { $0.id.uuidString == id } ?? first }
+}
+
 /// A slice of an expense's USD value assigned to one reporting month.
 @Model final class Allocation {
     var monthStart: Date
     var usd: Double
+    /// The exact date the user chose for this slice (nil on allocations saved before custom dates existed).
+    var date: Date?
     var expense: Expense?
 
-    init(monthStart: Date, usd: Double) {
+    var when: Date { date ?? monthStart }
+
+    init(monthStart: Date, usd: Double, date: Date? = nil) {
         self.monthStart = monthStart
         self.usd = usd
+        self.date = date
     }
 }
 

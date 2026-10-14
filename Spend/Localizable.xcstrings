@@ -601,6 +601,156 @@
           }
         }
       }
+    },
+    "Profile": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perfil"
+          }
+        }
+      }
+    },
+    "Profiles": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perfiles"
+          }
+        }
+      }
+    },
+    "New profile…": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuevo perfil…"
+          }
+        }
+      }
+    },
+    "New profile": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuevo perfil"
+          }
+        }
+      }
+    },
+    "Rename": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renombrar"
+          }
+        }
+      }
+    },
+    "Rename profile": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renombrar perfil"
+          }
+        }
+      }
+    },
+    "Delete profile?": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Borrar perfil?"
+          }
+        }
+      }
+    },
+    "Its expenses will be deleted.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sus gastos también se borrarán."
+          }
+        }
+      }
+    },
+    "Personal": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personal"
+          }
+        }
+      }
+    },
+    "Add date": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agregar fecha"
+          }
+        }
+      }
+    },
+    "Spread across dates": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repartir entre fechas"
+          }
+        }
+      }
+    },
+    "%@ per date": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ por fecha"
+          }
+        }
+      }
+    },
+    "Spread over %lld dates": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repartido en %lld fechas"
+          }
+        }
+      }
+    },
+    "Delete": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar"
+          }
+        }
+      }
+    },
+    "Each profile has its own expenses and trips.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada perfil tiene sus propios gastos y viajes."
+          }
+        }
+      }
     }
   }
 }

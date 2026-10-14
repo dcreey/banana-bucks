@@ -3,10 +3,14 @@ import SwiftData
 
 struct ExpensesView: View {
     @Environment(\.modelContext) private var ctx
-    @Query(sort: \Expense.date, order: .reverse) private var expenses: [Expense]
+    @Query(sort: \Expense.date, order: .reverse) private var allExpenses: [Expense]
+    @Query(sort: \Profile.createdAt) private var profiles: [Profile]
+    @AppStorage("activeProfile") private var activeID = ""
     @State private var showAdd = false
     @State private var editing: Expense?
     @AppStorage("language") private var language = AppLanguage.es.rawValue
+
+    private var expenses: [Expense] { allExpenses.filter { $0.profile?.id == profiles.active(activeID)?.id } }
 
     private var days: [(day: Date, items: [Expense])] {
         Dictionary(grouping: expenses) { Calendar.current.startOfDay(for: $0.date) }
@@ -43,16 +47,8 @@ struct ExpensesView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Theme.deepGreen.opacity(0.92), for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
-            .overlay(alignment: .bottom) {
-                Button { showAdd = true } label: {
-                    Label("Add expense", systemImage: "plus")
-                        .font(.headline).padding(.horizontal, 18).padding(.vertical, 14)
-                        .background(Capsule().fill(Theme.teal))
-                        .foregroundStyle(.white)
-                        .shadow(color: .black.opacity(0.15), radius: 6, y: 3)
-                }
-                .padding(16)
-            }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { ProfileMenu() } }
+            .overlay(alignment: .bottom) { AddExpenseButton { showAdd = true } }
             .sheet(isPresented: $showAdd) { EntryView() }
             .sheet(item: $editing) { EntryView(editing: $0) }
         }
@@ -68,7 +64,7 @@ struct ExpensesView: View {
         let c = Categories.info(e.category)
         var sub = e.currency == "USD" ? "" : e.amount.formatted(.currency(code: e.currency))
         if let t = e.trip { sub += (sub.isEmpty ? "" : " · ") + t.name }
-        if e.isSpread { sub += (sub.isEmpty ? "" : " · ") + tr("Spread over %lld months", e.allocations.count) }
+        if e.isSpread { sub += (sub.isEmpty ? "" : " · ") + tr("Spread over %lld dates", e.allocations.count) }
         return HStack(spacing: 12) {
             Image(systemName: c.symbol).foregroundStyle(c.color).frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {

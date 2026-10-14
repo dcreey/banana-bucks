@@ -9,43 +9,41 @@ struct CategoryTotal: Identifiable {
 }
 
 enum ReportScope: String, CaseIterable, Identifiable {
-    case month = "Month", week = "Week", trip = "Trip"
+    case month = "Month", week = "Week"
     var id: String { rawValue }
 }
 
 struct OverviewView: View {
     @Query private var allocations: [Allocation]
     @Query private var expenses: [Expense]
-    @Query(sort: \Trip.createdAt, order: .reverse) private var trips: [Trip]
-    @State private var scope = ReportScope(rawValue: UserDefaults.standard.string(forKey: "demoScope") ?? "") ?? .month
+    @Query(sort: \Profile.createdAt) private var profiles: [Profile]
+    @AppStorage("activeProfile") private var activeID = ""
+    @State private var scope = ReportScope.month
     @State private var month = Date().monthStart
     @State private var weekStart = Date().weekStart
-    @State private var selectedTrip: Trip?
     @State private var showAdd = false
     @AppStorage("language") private var language = AppLanguage.es.rawValue
 
-    private var activeTrip: Trip? { selectedTrip ?? trips.first }
+    private var profileID: UUID? { profiles.active(activeID)?.id }
+    private func mine(_ e: Expense?) -> Bool { e?.profile?.id == profileID }
 
-    /// Month reads allocations (a spread expense lands in each month it covers). Week and trip read the
-    /// whole expense: weeks go by transaction date, trips by membership.
+    /// Month reads allocations (a spread expense lands in each month it covers); week goes by transaction date.
     private var rows: [CategoryTotal] {
         let pairs: [(String, Double)]
         switch scope {
         case .month:
             pairs = allocations
-                .filter { Calendar.current.isDate($0.monthStart, equalTo: month, toGranularity: .month) }
+                .filter { mine($0.expense) && Calendar.current.isDate($0.when, equalTo: month, toGranularity: .month) }
                 .map { ($0.expense?.category ?? "Other", $0.usd) }
         case .week:
             pairs = weekExpenses.filter { !$0.isSpread }.map { ($0.category, $0.usdAmount) }
-        case .trip:
-            pairs = (activeTrip?.expenses ?? []).map { ($0.category, $0.usdAmount) }
         }
         return Dictionary(grouping: pairs, by: \.0)
             .map { CategoryTotal(name: $0.key, total: $0.value.reduce(0) { $0 + $1.1 }) }
             .sorted { $0.total > $1.total }
     }
     private var weekExpenses: [Expense] {
-        expenses.filter { Calendar.current.isDate($0.date, equalTo: weekStart, toGranularity: .weekOfYear) }
+        expenses.filter { mine($0) && Calendar.current.isDate($0.date, equalTo: weekStart, toGranularity: .weekOfYear) }
     }
     private var hiddenSpread: Int { scope == .week ? weekExpenses.filter(\.isSpread).count : 0 }
     private var total: Double { rows.reduce(0) { $0 + $1.total } }
@@ -62,8 +60,8 @@ struct OverviewView: View {
                     .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
                     switcher
                     if rows.isEmpty {
-                        ContentUnavailableView(emptyTitle, systemImage: "leaf",
-                                               description: Text(emptyHint))
+                        ContentUnavailableView("Nothing spent", systemImage: "leaf",
+                                               description: Text(tr("No expenses in this \(scope.rawValue.lowercased()).")))
                             .padding(24).frame(maxWidth: .infinity)
                             .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
                     } else {
@@ -79,25 +77,16 @@ struct OverviewView: View {
                 }
                 .padding(16)
             }
+            .contentMargins(.bottom, 80, for: .scrollContent)
             .background(AppBackground())
             .navigationTitle("Overview")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Theme.deepGreen.opacity(0.92), for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { showAdd = true } label: { Image(systemName: "plus") }
-                        .accessibilityLabel("Add expense")
-                }
-            }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { ProfileMenu() } }
+            .overlay(alignment: .bottom) { AddExpenseButton { showAdd = true } }
             .sheet(isPresented: $showAdd) { EntryView() }
         }
-    }
-
-    private var emptyTitle: String { tr(scope == .trip && trips.isEmpty ? "No trips yet" : "Nothing spent") }
-    private var emptyHint: String {
-        scope == .trip && trips.isEmpty ? tr("Pick or create a trip when adding an expense.")
-            : tr("No expenses in this \(scope.rawValue.lowercased()).")
     }
 
     @ViewBuilder private var switcher: some View {
@@ -113,19 +102,6 @@ struct OverviewView: View {
                     back: { weekStart = weekStart.addingWeeks(-1) },
                     forward: { weekStart = weekStart.addingWeeks(1) },
                     reset: { weekStart = Date().weekStart })
-        case .trip:
-            if trips.isEmpty { EmptyView() } else {
-                Menu {
-                    ForEach(trips) { t in Button(t.name) { selectedTrip = t } }
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(activeTrip?.name ?? "").font(.headline)
-                        Image(systemName: "chevron.up.chevron.down").font(.caption)
-                    }
-                    .padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
-                }
-            }
         }
     }
 
@@ -170,7 +146,8 @@ struct OverviewView: View {
                         Image(systemName: c.symbol).foregroundStyle(c.color).frame(width: 24)
                         Text(c.title)
                         Spacer()
-                        Text("\(Int((r.total / total * 100).rounded()))%").foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
+                        Text("\(Int((r.total / total * 100).rounded()))%").foregroundStyle(.secondary)
+                            .frame(width: 44, alignment: .trailing)
                         Text(usd(r.total)).monospacedDigit().lineLimit(1).fixedSize().frame(minWidth: 80, alignment: .trailing)
                     }
                     GeometryReader { g in

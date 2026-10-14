@@ -22,6 +22,7 @@ struct RootView: View {
     @Environment(\.modelContext) private var ctx
     @Environment(CurrencyStore.self) private var fx
     @State private var tab = 0
+    @AppStorage("activeProfile") private var activeID = ""
     @State private var showDemoAdd = false
 
     var body: some View {
@@ -30,12 +31,14 @@ struct RootView: View {
             ExpensesView().tabItem { Label("Expenses", systemImage: "list.bullet") }.tag(1)
             SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }.tag(2)
         }
+        .task { bootstrapProfiles() }
         #if DEBUG
         .sheet(isPresented: $showDemoAdd) { EntryView() }
         .task {
             // Screenshot helpers, driven by launch arguments (-demoSeed YES -demoTab 1 ...). Debug builds only.
             let d = UserDefaults.standard
             if d.bool(forKey: "demoSeed") { DemoData.seed(ctx, fx: fx) }
+            activeID = d.string(forKey: "activeProfile") ?? activeID
             tab = d.integer(forKey: "demoTab")
             if d.bool(forKey: "demoAdd") {
                 try? await Task.sleep(nanoseconds: 600_000_000)
@@ -43,5 +46,14 @@ struct RootView: View {
             }
         }
         #endif
+    }
+
+    /// Makes sure a profile exists, adopts expenses/trips saved before profiles existed, and picks a valid active one.
+    private func bootstrapProfiles() {
+        let profiles = (try? ctx.fetch(FetchDescriptor<Profile>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
+        let first = profiles.first ?? { let p = Profile(name: tr("Personal")); ctx.insert(p); return p }()
+        for e in (try? ctx.fetch(FetchDescriptor<Expense>())) ?? [] where e.profile == nil { e.profile = first }
+        for t in (try? ctx.fetch(FetchDescriptor<Trip>())) ?? [] where t.profile == nil { t.profile = first }
+        if !profiles.contains(where: { $0.id.uuidString == activeID }) { activeID = first.id.uuidString }
     }
 }
