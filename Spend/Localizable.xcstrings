@@ -781,6 +781,116 @@
           }
         }
       }
+    },
+    "Edit profile…": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar perfil…"
+          }
+        }
+      }
+    },
+    "Edit trip": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar viaje"
+          }
+        }
+      }
+    },
+    "Starts": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicio"
+          }
+        }
+      }
+    },
+    "Ends": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fin"
+          }
+        }
+      }
+    },
+    "Delete trip": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar viaje"
+          }
+        }
+      }
+    },
+    "Delete this trip?": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Borrar este viaje?"
+          }
+        }
+      }
+    },
+    "Its expenses are kept.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se conservan sus gastos."
+          }
+        }
+      }
+    },
+    "Trip total": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total del viaje"
+          }
+        }
+      }
+    },
+    "1 day": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 día"
+          }
+        }
+      }
+    },
+    "%lld days": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld días"
+          }
+        }
+      }
+    },
+    "Expenses dated within these days join the trip automatically.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los gastos con fecha dentro de estos días se suman al viaje automáticamente."
+          }
+        }
+      }
     }
   }
 }

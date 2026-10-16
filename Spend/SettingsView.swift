@@ -11,6 +11,7 @@ struct SettingsView: View {
     @AppStorage("activeProfile") private var activeID = ""
     @State private var editing: Profile?
     @State private var showNew = false
+    @State private var editingTrip: Trip?
     @State private var pendingDelete: Profile?
 
     private var current: Profile? { profiles.active(activeID) }
@@ -21,15 +22,17 @@ struct SettingsView: View {
             Form {
                 Section {
                     ForEach(profiles) { p in
-                        Button { activeID = p.id.uuidString } label: {
-                            HStack {
-                                ProfileAvatar(profile: p, size: 32)
-                                Text(p.name)
-                                Spacer()
-                                if p.id == current?.id { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
-                            }
+                        HStack {
+                            ProfileAvatar(profile: p, size: 32)
+                            Text(p.name)
+                            Spacer()
+                            if p.id == current?.id { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
+                            Button { editing = p } label: { Image(systemName: "pencil.circle").font(.title3) }
+                                .buttonStyle(.borderless).accessibilityLabel("Edit")
                         }
                         .foregroundStyle(.white)
+                        .contentShape(Rectangle())
+                        .onTapGesture { activeID = p.id.uuidString }
                         .contextMenu { Button("Edit") { editing = p } }
                         .swipeActions(edge: .leading) { Button("Edit") { editing = p }.tint(Theme.teal) }
                         .deleteDisabled(profiles.count <= 1)
@@ -71,7 +74,19 @@ struct SettingsView: View {
                 if !trips.isEmpty {
                     Section {
                         ForEach(trips) { t in
-                            LabeledContent(t.name, value: t.expenses.count == 1 ? tr("1 expense") : tr("%lld expenses", t.expenses.count))
+                            let n = t.members.count
+                            Button { editingTrip = t } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack {
+                                        Text(t.name)
+                                        Spacer()
+                                        Text(n == 1 ? tr("1 expense") : tr("%lld expenses", n)).foregroundStyle(.secondary)
+                                    }
+                                    Text("\(t.start.formatted(.dateTime.month(.abbreviated).day().year().locale(Lang.locale))) – \(t.end.formatted(.dateTime.month(.abbreviated).day().year().locale(Lang.locale)))")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            .foregroundStyle(.white)
                         }
                         .onDelete { $0.forEach { ctx.delete(trips[$0]) } }
                         Text("Swipe to delete a trip. Its expenses are kept.")
@@ -109,6 +124,7 @@ struct SettingsView: View {
             } message: { Text("Its expenses will be deleted.") }
             .sheet(isPresented: $showNew) { ProfileEditor(profile: nil) }
             .sheet(item: $editing) { ProfileEditor(profile: $0) }
+            .sheet(item: $editingTrip) { TripEditor(trip: $0) }
         }
     }
 }

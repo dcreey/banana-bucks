@@ -31,15 +31,43 @@ import SwiftData
     var isSpread: Bool { allocations.count > 1 }
 }
 
-/// Optional grouping for expenses ("Japan 2026"). Deleting a trip keeps its expenses.
+/// A named date range ("Oaxaca", Oct 12-20). Every expense of the profile dated inside the range belongs to the trip;
+/// nothing is tagged by hand. Deleting a trip keeps its expenses.
 @Model final class Trip {
     var name: String
     var createdAt: Date = Date()
+    /// Nil only on trips saved before trips had dates; `RootView.bootstrapProfiles` fills them in.
+    var startDate: Date?
+    var endDate: Date?
     var profile: Profile?
+    /// Legacy manual tag from before trips were date-based. Only read to derive dates for old trips.
     @Relationship(deleteRule: .nullify, inverse: \Expense.trip)
     var expenses: [Expense] = []
 
-    init(name: String) { self.name = name }
+    init(name: String, start: Date, end: Date) {
+        self.name = name
+        self.startDate = Calendar.current.startOfDay(for: start)
+        self.endDate = Calendar.current.startOfDay(for: end)
+    }
+
+    var start: Date { Calendar.current.startOfDay(for: startDate ?? createdAt) }
+    var end: Date { max(Calendar.current.startOfDay(for: endDate ?? start), start) }
+    func contains(_ date: Date) -> Bool {
+        let day = Calendar.current.startOfDay(for: date)
+        return day >= start && day <= end
+    }
+    var isActive: Bool { contains(Date()) }
+    var isUpcoming: Bool { start > Calendar.current.startOfDay(for: Date()) }
+    var dayCount: Int { (Calendar.current.dateComponents([.day], from: start, to: end).day ?? 0) + 1 }
+
+    /// The profile's expenses dated within the trip.
+    var members: [Expense] { (profile?.expenses ?? []).filter { contains($0.date) } }
+    var total: Double { members.reduce(0) { $0 + $1.usdAmount } }
+}
+
+extension Collection where Element == Trip {
+    /// The trip an expense dated `date` falls into. If trips overlap, the one that started last wins.
+    func trip(on date: Date) -> Trip? { filter { $0.contains(date) }.max { $0.start < $1.start } }
 }
 
 /// A separate set of expenses and trips (e.g. Personal, Work). Nothing is shared between profiles.

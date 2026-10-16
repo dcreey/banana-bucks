@@ -16,9 +16,6 @@ struct EntryView: View {
     @State private var spread = false
     @State private var spreadDates: [SpreadDate] = []
     @State private var showCurrencies = false
-    @State private var trip: Trip?
-    @State private var showNewTrip = false
-    @State private var newTripName = ""
     @Query(sort: \Trip.createdAt, order: .reverse) private var allTrips: [Trip]
     @Query(sort: \Profile.createdAt) private var profiles: [Profile]
     @AppStorage("activeProfile") private var activeID = ""
@@ -51,8 +48,8 @@ struct EntryView: View {
                     categorySection
                     TextField("Note (optional)", text: $note)
                         .padding(14).background(card)
-                    tripRow
                     dateSection
+                    tripRow
                 }
                 .padding(16)
             }
@@ -143,32 +140,15 @@ struct EntryView: View {
         }
     }
 
-    private var tripRow: some View {
-        HStack {
-            Text("Trip")
-            Spacer()
-            Menu {
-                Button("None") { trip = nil }
-                ForEach(trips) { t in Button(t.name) { trip = t } }
-                Divider()
-                Button("New trip…", systemImage: "plus") { newTripName = ""; showNewTrip = true }
-            } label: {
-                if let trip { Text(trip.name) } else { Text("None") }
-                Image(systemName: "chevron.up.chevron.down").font(.caption)
+    /// Shown when the chosen date falls inside a trip; the expense joins it automatically.
+    @ViewBuilder private var tripRow: some View {
+        if let t = trips.trip(on: date) {
+            HStack {
+                Label("Trip", systemImage: "airplane")
+                Spacer()
+                Text(t.name).foregroundStyle(.secondary)
             }
-        }
-        .padding(14).background(card)
-        .alert("New trip", isPresented: $showNewTrip) {
-            TextField("Name", text: $newTripName)
-            Button("Cancel", role: .cancel) {}
-            Button("Create") {
-                let name = newTripName.trimmingCharacters(in: .whitespaces)
-                guard !name.isEmpty else { return }
-                let t = Trip(name: name)
-                t.profile = currentProfile
-                ctx.insert(t)
-                trip = t
-            }
+            .padding(14).background(card)
         }
     }
 
@@ -221,7 +201,6 @@ struct EntryView: View {
             category = e.category
             note = e.note
             date = e.date
-            trip = e.trip
             spread = e.isSpread
             if e.isSpread { spreadDates = e.allocations.map(\.when).sorted().map { SpreadDate(date: $0) } }
         } else {
@@ -256,7 +235,7 @@ struct EntryView: View {
             e.profile = currentProfile
         }
         e.amount = amount; e.currency = currency; e.rate = rate; e.usdAmount = usdTotal
-        e.category = category; e.note = note; e.date = date; e.trip = trip
+        e.category = category; e.note = note; e.date = date
         if spread && spreadDates.count > 1 {
             let dates = spreadDates.map(\.date).sorted()
             for (d, part) in zip(dates, Allocator.split(usdTotal, into: dates.count)) {

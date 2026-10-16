@@ -53,7 +53,15 @@ struct RootView: View {
         let profiles = (try? ctx.fetch(FetchDescriptor<Profile>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
         let first = profiles.first ?? { let p = Profile(name: tr("Personal")); ctx.insert(p); return p }()
         for e in (try? ctx.fetch(FetchDescriptor<Expense>())) ?? [] where e.profile == nil { e.profile = first }
-        for t in (try? ctx.fetch(FetchDescriptor<Trip>())) ?? [] where t.profile == nil { t.profile = first }
+        for t in (try? ctx.fetch(FetchDescriptor<Trip>())) ?? [] {
+            if t.profile == nil { t.profile = first }
+            if t.startDate == nil {
+                // Trips from before dates existed: span the expenses that were tagged to them.
+                let dates = t.expenses.map(\.date)
+                t.startDate = Calendar.current.startOfDay(for: dates.min() ?? t.createdAt)
+                t.endDate = Calendar.current.startOfDay(for: dates.max() ?? t.createdAt)
+            }
+        }
         if !profiles.contains(where: { $0.id.uuidString == activeID }) { activeID = first.id.uuidString }
     }
 }

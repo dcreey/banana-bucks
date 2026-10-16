@@ -22,7 +22,11 @@ struct OverviewView: View {
     @State private var month = Date().monthStart
     @State private var weekStart = Date().weekStart
     @State private var showAdd = false
+    @State private var showNewTrip = false
+    @Query(sort: \Trip.startDate, order: .reverse) private var allTrips: [Trip]
     @AppStorage("language") private var language = AppLanguage.es.rawValue
+
+    private var trips: [Trip] { allTrips.filter { $0.profile?.id == profileID } }
 
     private var profileID: UUID? { profiles.active(activeID)?.id }
     private func mine(_ e: Expense?) -> Bool { e?.profile?.id == profileID }
@@ -52,6 +56,7 @@ struct OverviewView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 24) {
+                    TripStrip(trips: trips) { showNewTrip = true }
                     Picker("Scope", selection: $scope) {
                         ForEach(ReportScope.allCases) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
                     }
@@ -66,7 +71,7 @@ struct OverviewView: View {
                             .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
                     } else {
                         donut
-                        ranked
+                        RankedList(rows: rows)
                     }
                     if hiddenSpread > 0 {
                         Text(hiddenSpread == 1 ? tr("1 spread expense not shown here; see Month.")
@@ -86,6 +91,7 @@ struct OverviewView: View {
             .toolbar { ToolbarItem(placement: .topBarLeading) { ProfileMenu() } }
             .overlay(alignment: .bottom) { AddExpenseButton { showAdd = true } }
             .sheet(isPresented: $showAdd) { EntryView() }
+            .sheet(isPresented: $showNewTrip) { TripEditor(trip: nil) }
         }
     }
 
@@ -136,8 +142,14 @@ struct OverviewView: View {
             }
         }
     }
+}
 
-    private var ranked: some View {
+/// Categories ranked by amount, each with its share and a bar relative to the largest.
+struct RankedList: View {
+    let rows: [CategoryTotal]
+    private var total: Double { rows.reduce(0) { $0 + $1.total } }
+
+    var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
                 let c = Categories.info(r.name)

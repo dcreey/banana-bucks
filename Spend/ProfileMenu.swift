@@ -8,6 +8,7 @@ struct ProfileMenu: View {
     @AppStorage("activeProfile") private var activeID = ""
     @AppStorage("language") private var language = AppLanguage.es.rawValue
     @State private var showNew = false
+    @State private var showEdit = false
 
     var body: some View {
         let current = profiles.active(activeID)
@@ -18,6 +19,7 @@ struct ProfileMenu: View {
                 }
             }
             Divider()
+            if current != nil { Button("Edit profile…", systemImage: "pencil") { showEdit = true } }
             Button("New profile…", systemImage: "plus") { showNew = true }
         } label: {
             HStack(spacing: 6) {
@@ -27,5 +29,6 @@ struct ProfileMenu: View {
             .frame(maxWidth: 170)
         }
         .sheet(isPresented: $showNew) { ProfileEditor(profile: nil) }
+        .sheet(isPresented: $showEdit) { ProfileEditor(profile: current) }
     }
 }
