@@ -7,6 +7,10 @@ struct EntryView: View {
     @Environment(CurrencyStore.self) private var fx
 
     let editing: Expense?
+    /// Trip the entry was opened from; picks a starting date inside it.
+    let trip: Trip?
+    /// Called after saving with the trip the expense landed in.
+    var onSaved: (Trip) -> Void = { _ in }
 
     @State private var amountText = ""
     @State private var currency = "USD"
@@ -16,6 +20,7 @@ struct EntryView: View {
     @State private var spread = false
     @State private var spreadDates: [SpreadDate] = []
     @State private var showCurrencies = false
+    @State private var showNewTrip = false
     @Query(sort: \Trip.createdAt, order: .reverse) private var allTrips: [Trip]
     @Query(sort: \Profile.createdAt) private var profiles: [Profile]
     @AppStorage("activeProfile") private var activeID = ""
@@ -23,7 +28,9 @@ struct EntryView: View {
     @FocusState private var amountFocused: Bool
     @AppStorage("language") private var language = AppLanguage.es.rawValue
 
-    init(editing: Expense? = nil) { self.editing = editing }
+    init(editing: Expense? = nil, trip: Trip? = nil, onSaved: @escaping (Trip) -> Void = { _ in }) {
+        self.editing = editing; self.trip = trip; self.onSaved = onSaved
+    }
 
     private var currentProfile: Profile? { editing?.profile ?? profiles.active(activeID) }
     private var trips: [Trip] { allTrips.filter { $0.profile?.id == currentProfile?.id } }
@@ -33,6 +40,11 @@ struct EntryView: View {
         return fx.rate(for: currency)
     }
     private var usdValue: Double { amount / rate }
+    /// Every expense must belong to a trip, so saving needs the date (and each spread date) to fall inside one.
+    private var tripForDate: Trip? { trips.trip(on: date) }
+    private var datesCovered: Bool {
+        tripForDate != nil && (!spread || spreadDates.allSatisfy { trips.trip(on: $0.date) != nil })
+    }
     private var chips: [String] {
         var c = Array(fx.recents.prefix(4))
         if !c.contains(currency) { c.insert(currency, at: 0) }
@@ -43,13 +55,13 @@ struct EntryView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
+                    tripRow
                     amountSection
                     currencySection
                     categorySection
                     TextField("Note (optional)", text: $note)
                         .padding(14).background(card)
                     dateSection
-                    tripRow
                 }
                 .padding(16)
             }
@@ -61,13 +73,14 @@ struct EntryView: View {
             .safeAreaInset(edge: .bottom) {
                 Button(action: save) { Text("Save").frame(maxWidth: .infinity) }
                     .buttonStyle(YellowButtonStyle())
-                    .disabled(amount <= 0)
+                    .disabled(amount <= 0 || !datesCovered)
                     .padding(.horizontal, 16).padding(.vertical, 8)
                     .background(.bar)
             }
             .sheet(isPresented: $showCurrencies) {
                 CurrencyPicker(selection: $currency).environment(fx)
             }
+            .sheet(isPresented: $showNewTrip) { TripEditor(trip: nil) }
             .onAppear(perform: load)
         }
     }
@@ -140,16 +153,53 @@ struct EntryView: View {
         }
     }
 
-    /// Shown when the chosen date falls inside a trip; the expense joins it automatically.
+    /// The trip the chosen date falls into, or a prompt to create one: expenses can't exist outside a trip.
     @ViewBuilder private var tripRow: some View {
-        if let t = trips.trip(on: date) {
+        if let t = tripForDate {
+            tripMenu(label: t.name)
+            if !datesCovered {
+                Text("Every spread date must fall inside a trip.")
+                    .font(.footnote).foregroundStyle(.orange)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                Label("No trip covers this date", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+                Text("Expenses must belong to a trip. Pick a date inside a trip, or create one.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                HStack(spacing: 10) {
+                    Button { showNewTrip = true } label: { Label("New trip", systemImage: "plus") }
+                        .buttonStyle(YellowButtonStyle())
+                    if !trips.isEmpty { tripMenu(label: tr("Choose trip")).fixedSize() }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14).background(card)
+        }
+    }
+
+    /// Lists the profile's trips; picking one moves the date into that trip if it isn't already inside.
+    private func tripMenu(label: String) -> some View {
+        Menu {
+            ForEach(trips.sorted { $0.start > $1.start }) { t in
+                Button {
+                    date = min(max(date, t.start), t.lastDay)
+                } label: {
+                    Text("\(t.name) · \(tripRange(t))")
+                    if t.persistentModelID == tripForDate?.persistentModelID { Image(systemName: "checkmark") }
+                }
+            }
+        } label: {
             HStack {
                 Label("Trip", systemImage: "airplane")
                 Spacer()
-                Text(t.name).foregroundStyle(.secondary)
+                Text(label).foregroundStyle(.secondary)
+                Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
             }
             .padding(14).background(card)
         }
+        .buttonStyle(.plain)
     }
 
     private var dateSection: some View {
@@ -205,6 +255,8 @@ struct EntryView: View {
             if e.isSpread { spreadDates = e.allocations.map(\.when).sorted().map { SpreadDate(date: $0) } }
         } else {
             currency = fx.lastUsed
+            if let trip, !trip.contains(date) { date = min(max(date, trip.start), trip.lastDay) }
+            else if trips.trip(on: date) == nil, let t = trips.first { date = min(max(date, t.start), t.lastDay) }
             #if DEBUG
             if let a = UserDefaults.standard.string(forKey: "demoAmount") {
                 amountText = a
@@ -245,6 +297,7 @@ struct EntryView: View {
             e.allocations.append(Allocation(monthStart: date.monthStart, usd: usdTotal, date: date))
         }
         fx.noteUsed(currency)
+        if let t = tripForDate { onSaved(t) }
         dismiss()
     }
 }

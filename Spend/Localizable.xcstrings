@@ -882,6 +882,146 @@
         }
       }
     },
+    "Ongoing": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En curso"
+          }
+        }
+      }
+    },
+    "Has an end date": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiene fecha de fin"
+          }
+        }
+      }
+    },
+    "Every spread date must fall inside a trip.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada fecha del reparto debe caer dentro de un viaje."
+          }
+        }
+      }
+    },
+    "No trip covers this date": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ningún viaje cubre esta fecha"
+          }
+        }
+      }
+    },
+    "Expenses must belong to a trip. Pick a date inside a trip, or create one.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los gastos deben pertenecer a un viaje. Elige una fecha dentro de un viaje o crea uno."
+          }
+        }
+      }
+    },
+    "Active": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activo"
+          }
+        }
+      }
+    },
+    "Upcoming": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Próximo"
+          }
+        }
+      }
+    },
+    "Past": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pasado"
+          }
+        }
+      }
+    },
+    "Create a trip to start tracking expenses.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crea un viaje para empezar a registrar gastos."
+          }
+        }
+      }
+    },
+    "No expenses in this trip yet.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay gastos en este viaje."
+          }
+        }
+      }
+    },
+    "Weekly & monthly breakdown": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desglose semanal y mensual"
+          }
+        }
+      }
+    },
+    "Choose trip": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir viaje"
+          }
+        }
+      }
+    },
+    "All trips": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos los viajes"
+          }
+        }
+      }
+    },
+    "Full trip": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viaje completo"
+          }
+        }
+      }
+    },
     "Expenses dated within these days join the trip automatically.": {
       "localizations": {
         "es-MX": {

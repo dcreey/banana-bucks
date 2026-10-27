@@ -82,7 +82,7 @@ struct SettingsView: View {
                                         Spacer()
                                         Text(n == 1 ? tr("1 expense") : tr("%lld expenses", n)).foregroundStyle(.secondary)
                                     }
-                                    Text("\(t.start.formatted(.dateTime.month(.abbreviated).day().year().locale(Lang.locale))) – \(t.end.formatted(.dateTime.month(.abbreviated).day().year().locale(Lang.locale)))")
+                                    Text("\(t.start.formatted(.dateTime.month(.abbreviated).day().year().locale(Lang.locale))) – \(t.end.map { $0.formatted(.dateTime.month(.abbreviated).day().year().locale(Lang.locale)) } ?? tr("Ongoing"))")
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                             }
