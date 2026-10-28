@@ -12,7 +12,17 @@ import SwiftData
     var category: String
     var note: String
     var date: Date
+    /// Only meaningful when `spansTrip`: the trip this expense is spread across. (Older builds also tagged expenses by
+    /// hand through this; those are dated expenses now and `spansTrip` stays false.)
     var trip: Trip?
+    /// Spread evenly over every day of `trip` instead of belonging to one date.
+    var spansTrip: Bool = false
+    /// "daily", "weekly" or "monthly" on the expense that generates the repeats; nil on everything else.
+    var repeatRule: String?
+    /// Next occurrence to generate: `date` plus this many steps of `repeatRule`.
+    var repeatIndex: Int = 1
+    /// Ties a repeating expense to the copies generated from it.
+    var seriesID: UUID?
     var profile: Profile?
     @Relationship(deleteRule: .cascade, inverse: \Allocation.expense)
     var allocations: [Allocation] = []
@@ -29,6 +39,24 @@ import SwiftData
     }
 
     var isSpread: Bool { allocations.count > 1 }
+
+    /// The trip this expense counts toward: the one it spans, else the trip its date falls in.
+    var owner: Trip? { spansTrip ? trip : profile?.trips.trip(on: date) }
+
+    /// USD attributable to the days `from...to` of `trip`. A trip-spanning expense is prorated by day; any other
+    /// expense counts in full when its date is inside the window.
+    func share(of trip: Trip, from: Date, to: Date) -> Double {
+        let cal = Calendar.current
+        let a = cal.startOfDay(for: from), b = cal.startOfDay(for: to)
+        guard spansTrip else {
+            let d = cal.startOfDay(for: date)
+            return d >= a && d <= b ? usdAmount : 0
+        }
+        let lo = max(a, trip.start), hi = min(b, trip.lastDay)
+        guard hi >= lo else { return 0 }
+        let days = (cal.dateComponents([.day], from: lo, to: hi).day ?? 0) + 1
+        return usdAmount * Double(days) / Double(max(trip.dayCount, 1))
+    }
 }
 
 /// A named date range ("Oaxaca", Oct 12-20), or an ongoing trip with no end date. Every expense of the profile dated
@@ -45,6 +73,8 @@ import SwiftData
     /// Legacy manual tag from before trips were date-based. Only read to derive dates for old trips.
     @Relationship(deleteRule: .nullify, inverse: \Expense.trip)
     var expenses: [Expense] = []
+    @Relationship(deleteRule: .cascade, inverse: \Budget.trip)
+    var budget: Budget?
 
     init(name: String, start: Date, end: Date?) {
         self.name = name
@@ -66,14 +96,44 @@ import SwiftData
     var isUpcoming: Bool { start > Calendar.current.startOfDay(for: Date()) }
     var dayCount: Int { (Calendar.current.dateComponents([.day], from: start, to: lastDay).day ?? 0) + 1 }
 
-    /// The profile's expenses dated within the trip.
-    var members: [Expense] { (profile?.expenses ?? []).filter { contains($0.date) } }
+    /// The profile's expenses that count toward this trip. Trips can overlap (an ongoing "Home" under a vacation), so
+    /// a dated expense belongs only to the trip that `trip(on:)` resolves, the same one the entry form shows.
+    var members: [Expense] {
+        (profile?.expenses ?? []).filter { $0.owner?.persistentModelID == persistentModelID }
+    }
+
+    /// Call before deleting the trip: expenses spread across it become ordinary expenses dated on its first day.
+    func detachSpreadExpenses() {
+        for e in (profile?.expenses ?? []) where e.spansTrip && e.trip?.persistentModelID == persistentModelID {
+            e.spansTrip = false
+            e.trip = nil
+            e.date = start
+        }
+    }
     var total: Double { members.reduce(0) { $0 + $1.usdAmount } }
 }
 
 extension Collection where Element == Trip {
     /// The trip an expense dated `date` falls into. If trips overlap, the one that started last wins.
     func trip(on date: Date) -> Trip? { filter { $0.contains(date) }.max { $0.start < $1.start } }
+}
+
+/// A trip's spending limit: one overall amount per period (whole trip, each week, or each month), optionally with
+/// separate limits per category. All amounts are USD.
+@Model final class Budget {
+    var trip: Trip?
+    /// "trip", "week" or "month".
+    var period: String = "trip"
+    var amount: Double = 0
+    /// JSON `[category: amount]`. Stored as data because SwiftData handles dictionaries poorly.
+    var categoryData: Data?
+
+    init(period: String = "trip") { self.period = period }
+
+    var categories: [String: Double] {
+        get { categoryData.flatMap { try? JSONDecoder().decode([String: Double].self, from: $0) } ?? [:] }
+        set { categoryData = try? JSONEncoder().encode(newValue) }
+    }
 }
 
 /// A separate set of expenses and trips (e.g. Personal, Work). Nothing is shared between profiles.
@@ -153,3 +213,45 @@ enum Categories {
 }
 
 func usd(_ v: Double) -> String { v.formatted(.currency(code: "USD")) }
+
+enum RepeatRule: String, CaseIterable, Identifiable {
+    case daily, weekly, monthly
+    var id: String { rawValue }
+    var title: String { tr(rawValue.capitalized) }
+    var unit: Calendar.Component { self == .daily ? .day : self == .weekly ? .weekOfYear : .month }
+}
+
+/// Turns repeating expenses into real ones. Each source expense remembers `repeatIndex`, the next occurrence to
+/// create; occurrences are only made up to today, and any that fall outside every trip are skipped.
+enum RepeatEngine {
+    @MainActor static func run(_ ctx: ModelContext) {
+        let today = Calendar.current.startOfDay(for: Date())
+        let sources = ((try? ctx.fetch(FetchDescriptor<Expense>())) ?? []).filter { $0.repeatRule != nil }
+        var made = 0
+        for src in sources {
+            guard let rule = src.repeatRule.flatMap(RepeatRule.init(rawValue:)) else { src.repeatRule = nil; continue }
+            let base = Calendar.current.startOfDay(for: src.date)
+            while made < 400, let when = Calendar.current.date(byAdding: rule.unit, value: max(src.repeatIndex, 1), to: base),
+                  when <= today {
+                src.repeatIndex = max(src.repeatIndex, 1) + 1
+                guard src.profile?.trips.trip(on: when) != nil else { continue }
+                let copy = Expense(amount: src.amount, currency: src.currency, rate: src.rate, usdAmount: src.usdAmount,
+                                   category: src.category, note: src.note, date: when)
+                ctx.insert(copy)
+                copy.profile = src.profile
+                copy.seriesID = src.seriesID
+                copy.allocations.append(Allocation(monthStart: when.monthStart, usd: src.usdAmount, date: when))
+                made += 1
+            }
+        }
+    }
+
+    /// First occurrence index after today, for a source whose rule was just changed.
+    static func nextIndex(for rule: RepeatRule, from date: Date) -> Int {
+        let today = Calendar.current.startOfDay(for: Date())
+        let base = Calendar.current.startOfDay(for: date)
+        var k = 1
+        while k < 5000, let d = Calendar.current.date(byAdding: rule.unit, value: k, to: base), d <= today { k += 1 }
+        return k
+    }
+}

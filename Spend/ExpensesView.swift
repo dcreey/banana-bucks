@@ -21,13 +21,6 @@ struct ExpensesView: View {
 
     private var ringTrip: Trip? { trips.first { $0.persistentModelID == ringTripID } }
 
-    private var ringExpenses: [Expense] {
-        guard let t = ringTrip else { return expenses }
-        let inTrip = t.members
-        guard ringByWeek else { return inTrip }
-        return inTrip.filter { Calendar.current.isDate($0.date, equalTo: ringWeek, toGranularity: .weekOfYear) }
-    }
-
     private var weekTitle: String {
         var start = ringWeek
         var end = Calendar.current.date(byAdding: .day, value: 6, to: ringWeek) ?? ringWeek
@@ -95,13 +88,24 @@ struct ExpensesView: View {
     }
 
     private var categoryRows: [CategoryTotal] {
-        Dictionary(grouping: ringExpenses, by: \.category)
-            .map { CategoryTotal(name: $0.key, total: $0.value.reduce(0) { $0 + $1.usdAmount }) }
-            .sorted { $0.total > $1.total }
+        var sums: [String: Double] = [:]
+        if let t = ringTrip {
+            let from = max(ringWeek, t.start)
+            let to = min(Calendar.current.date(byAdding: .day, value: 6, to: ringWeek) ?? ringWeek, t.lastDay)
+            for e in t.members {
+                let v = ringByWeek ? e.share(of: t, from: from, to: to) : e.usdAmount
+                if v > 0 { sums[e.category, default: 0] += v }
+            }
+        } else {
+            for e in expenses { sums[e.category, default: 0] += e.usdAmount }
+        }
+        return sums.map { CategoryTotal(name: $0.key, total: $0.value) }.sorted { $0.total > $1.total }
     }
 
+    private var wholeTrip: [Expense] { expenses.filter(\.spansTrip) }
+
     private var days: [(day: Date, items: [Expense])] {
-        Dictionary(grouping: expenses) { Calendar.current.startOfDay(for: $0.date) }
+        Dictionary(grouping: expenses.filter { !$0.spansTrip }) { Calendar.current.startOfDay(for: $0.date) }
             .map { (day: $0.key, items: $0.value) }
             .sorted { $0.day > $1.day }
     }
@@ -127,6 +131,17 @@ struct ExpensesView: View {
                                 CategoryDonut(rows: categoryRows)
                                     .listRowBackground(Color.clear)
                                     .listRowInsets(EdgeInsets())
+                            }
+                        }
+                        if !wholeTrip.isEmpty {
+                            Section(header: Text("Whole trip").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                                .padding(.horizontal, 12).padding(.vertical, 5)
+                                .background(Capsule().fill(Theme.card))) {
+                                ForEach(wholeTrip) { e in
+                                    Button { editing = e } label: { ExpenseRow(expense: e) }.foregroundStyle(.primary)
+                                }
+                                .onDelete { idx in idx.forEach { ctx.delete(wholeTrip[$0]) } }
+                                .listRowBackground(Theme.card)
                             }
                         }
                         ForEach(days, id: \.day) { group in
@@ -170,14 +185,15 @@ struct ExpenseRow: View {
     var showTrip = true
     var showDate = false
 
-    private var trip: Trip? { showTrip ? expense.profile?.trips.trip(on: expense.date) : nil }
+    private var trip: Trip? { showTrip ? expense.owner : nil }
 
     var body: some View {
         let e = expense, c = Categories.info(e.category)
         var parts: [String] = []
-        if showDate { parts.append(e.date.formatted(.dateTime.month(.abbreviated).day().locale(Lang.locale))) }
+        if showDate && !e.spansTrip { parts.append(e.date.formatted(.dateTime.month(.abbreviated).day().locale(Lang.locale))) }
         if e.currency != "USD" { parts.append(e.amount.formatted(.currency(code: e.currency))) }
         if let t = trip { parts.append(t.name) }
+        if e.spansTrip { parts.append(tr("Spread across trip")) }
         if e.isSpread { parts.append(tr("Spread over %lld dates", e.allocations.count)) }
         return HStack(spacing: 12) {
             Image(systemName: c.symbol).foregroundStyle(c.color).frame(width: 28)

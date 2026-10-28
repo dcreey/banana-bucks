@@ -21,6 +21,9 @@ struct EntryView: View {
     @State private var spreadDates: [SpreadDate] = []
     @State private var showCurrencies = false
     @State private var showNewTrip = false
+    @State private var spanTrip = false
+    @State private var spanTripID: PersistentIdentifier?
+    @State private var repeatChoice = ""
     @Query(sort: \Trip.createdAt, order: .reverse) private var allTrips: [Trip]
     @Query(sort: \Profile.createdAt) private var profiles: [Profile]
     @AppStorage("activeProfile") private var activeID = ""
@@ -41,9 +44,11 @@ struct EntryView: View {
     }
     private var usdValue: Double { amount / rate }
     /// Every expense must belong to a trip, so saving needs the date (and each spread date) to fall inside one.
-    private var tripForDate: Trip? { trips.trip(on: date) }
+    private var tripForDate: Trip? {
+        spanTrip ? trips.first { $0.persistentModelID == spanTripID } : trips.trip(on: date)
+    }
     private var datesCovered: Bool {
-        tripForDate != nil && (!spread || spreadDates.allSatisfy { trips.trip(on: $0.date) != nil })
+        tripForDate != nil && (spanTrip || !spread || spreadDates.allSatisfy { trips.trip(on: $0.date) != nil })
     }
     private var chips: [String] {
         var c = Array(fx.recents.prefix(4))
@@ -58,10 +63,11 @@ struct EntryView: View {
                     tripRow
                     amountSection
                     currencySection
-                    categorySection
-                    TextField("Note (optional)", text: $note)
+                    TextField("Title", text: $note, prompt: Text(Categories.info(category).title))
                         .padding(14).background(card)
+                    categorySection
                     dateSection
+                    repeatSection
                 }
                 .padding(16)
             }
@@ -184,7 +190,7 @@ struct EntryView: View {
         Menu {
             ForEach(trips.sorted { $0.start > $1.start }) { t in
                 Button {
-                    date = min(max(date, t.start), t.lastDay)
+                    if spanTrip { spanTripID = t.persistentModelID } else { date = min(max(date, t.start), t.lastDay) }
                 } label: {
                     Text("\(t.name) · \(tripRange(t))")
                     if t.persistentModelID == tripForDate?.persistentModelID { Image(systemName: "checkmark") }
@@ -202,17 +208,58 @@ struct EntryView: View {
         .buttonStyle(.plain)
     }
 
+    /// Repeats make ordinary expenses on later dates, so they don't mix with either kind of spread. A generated copy
+    /// can't repeat itself.
+    @ViewBuilder private var repeatSection: some View {
+        let isCopy = editing.map { $0.repeatRule == nil && $0.seriesID != nil } ?? false
+        if !spread && !spanTrip && !isCopy {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Label("Repeat", systemImage: "repeat")
+                    Spacer()
+                    Picker("Repeat", selection: $repeatChoice) {
+                        Text("Never").tag("")
+                        ForEach(RepeatRule.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    .labelsHidden()
+                }
+                .padding(14)
+                if !repeatChoice.isEmpty {
+                    Text("A copy is added on each occurrence, up to today and only while a trip covers the date.")
+                        .font(.footnote).foregroundStyle(.secondary).padding([.horizontal, .bottom], 14)
+                }
+            }
+            .background(card)
+        }
+    }
+
     private var dateSection: some View {
         VStack(spacing: 0) {
-            DatePicker("Date", selection: $date, displayedComponents: .date).padding(14)
-            Divider().padding(.leading, 14)
-            Toggle("Spread across dates", isOn: $spread.animation()).padding(14)
-                .onChange(of: spread) { _, on in
-                    if on && spreadDates.count < 2 {
-                        spreadDates = [SpreadDate(date: date), SpreadDate(date: date.addingMonths(1))]
-                    }
+            Toggle("Spread across trip", isOn: $spanTrip.animation()).padding(14)
+                .onChange(of: spanTrip) { _, on in
+                    guard on else { return }
+                    spread = false
+                    repeatChoice = ""
+                    if spanTripID == nil { spanTripID = (trips.trip(on: date) ?? trip ?? trips.first)?.persistentModelID }
                 }
-            if spread {
+            if spanTrip {
+                Divider().padding(.leading, 14)
+                Text("Not tied to a day: split evenly across every day of the trip.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(14)
+            } else {
+                Divider().padding(.leading, 14)
+                DatePicker("Date", selection: $date, displayedComponents: .date).padding(14)
+                Divider().padding(.leading, 14)
+                Toggle("Spread across dates", isOn: $spread.animation()).padding(14)
+                    .onChange(of: spread) { _, on in
+                        if on && spreadDates.count < 2 {
+                            spreadDates = [SpreadDate(date: date), SpreadDate(date: date.addingMonths(1))]
+                        }
+                        if on { repeatChoice = "" }
+                    }
+            }
+            if spread && !spanTrip {
                 ForEach($spreadDates) { $item in
                     Divider().padding(.leading, 14)
                     HStack {
@@ -252,9 +299,13 @@ struct EntryView: View {
             note = e.note
             date = e.date
             spread = e.isSpread
+            spanTrip = e.spansTrip
+            spanTripID = e.spansTrip ? e.trip?.persistentModelID : nil
+            repeatChoice = e.repeatRule ?? ""
             if e.isSpread { spreadDates = e.allocations.map(\.when).sorted().map { SpreadDate(date: $0) } }
         } else {
             currency = fx.lastUsed
+            spanTripID = trip?.persistentModelID
             if let trip, !trip.contains(date) { date = min(max(date, trip.start), trip.lastDay) }
             else if trips.trip(on: date) == nil, let t = trips.first { date = min(max(date, t.start), t.lastDay) }
             #if DEBUG
@@ -287,18 +338,44 @@ struct EntryView: View {
             e.profile = currentProfile
         }
         e.amount = amount; e.currency = currency; e.rate = rate; e.usdAmount = usdTotal
-        e.category = category; e.note = note; e.date = date
-        if spread && spreadDates.count > 1 {
-            let dates = spreadDates.map(\.date).sorted()
-            for (d, part) in zip(dates, Allocator.split(usdTotal, into: dates.count)) {
-                e.allocations.append(Allocation(monthStart: d.monthStart, usd: part, date: d))
-            }
+        e.category = category; e.note = note
+        if spanTrip, let t = tripForDate {
+            e.spansTrip = true
+            e.trip = t
+            e.date = t.start
+            e.allocations.append(Allocation(monthStart: t.start.monthStart, usd: usdTotal, date: t.start))
         } else {
-            e.allocations.append(Allocation(monthStart: date.monthStart, usd: usdTotal, date: date))
+            e.spansTrip = false
+            e.trip = nil
+            e.date = date
+            if spread && spreadDates.count > 1 {
+                let dates = spreadDates.map(\.date).sorted()
+                for (d, part) in zip(dates, Allocator.split(usdTotal, into: dates.count)) {
+                    e.allocations.append(Allocation(monthStart: d.monthStart, usd: part, date: d))
+                }
+            } else {
+                e.allocations.append(Allocation(monthStart: date.monthStart, usd: usdTotal, date: date))
+            }
         }
+        applyRepeat(to: e)
         fx.noteUsed(currency)
         if let t = tripForDate { onSaved(t) }
+        RepeatEngine.run(ctx)
         dismiss()
+    }
+
+    /// Sets, changes or clears the repeat on the saved expense. Generated copies are left as they are.
+    private func applyRepeat(to e: Expense) {
+        let allowed = !spread && !spanTrip
+        guard allowed, let rule = RepeatRule(rawValue: repeatChoice) else {
+            if !(editing.map { $0.repeatRule == nil && $0.seriesID != nil } ?? false) { e.repeatRule = nil }
+            return
+        }
+        if e.repeatRule != rule.rawValue {
+            e.repeatRule = rule.rawValue
+            e.seriesID = e.seriesID ?? UUID()
+            e.repeatIndex = editing == nil ? 1 : RepeatEngine.nextIndex(for: rule, from: e.date)
+        }
     }
 }
 

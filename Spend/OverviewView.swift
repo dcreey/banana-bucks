@@ -72,12 +72,6 @@ struct OverviewView: View {
 struct TripSummary: View {
     let trip: Trip
 
-    private var members: [Expense] { trip.members }
-    private var rows: [CategoryTotal] {
-        Dictionary(grouping: members, by: \.category)
-            .map { CategoryTotal(name: $0.key, total: $0.value.reduce(0) { $0 + $1.usdAmount }) }
-            .sorted { $0.total > $1.total }
-    }
     private var status: String { trip.isActive ? tr("Active") : trip.isUpcoming ? tr("Upcoming") : tr("Past") }
 
     var body: some View {
@@ -88,13 +82,6 @@ struct TripSummary: View {
         VStack(spacing: 20) {
             header
             TripBreakdown(trip: trip)
-            if rows.isEmpty {
-                ContentUnavailableView("Nothing spent", systemImage: "leaf",
-                                       description: Text("No expenses in this trip yet."))
-                    .padding(24).frame(maxWidth: .infinity)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
-            } else {
-            }
         }
     }
 

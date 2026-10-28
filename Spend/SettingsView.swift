@@ -88,7 +88,7 @@ struct SettingsView: View {
                             }
                             .foregroundStyle(.white)
                         }
-                        .onDelete { $0.forEach { ctx.delete(trips[$0]) } }
+                        .onDelete { $0.forEach { trips[$0].detachSpreadExpenses(); ctx.delete(trips[$0]) } }
                         Text("Swipe to delete a trip. Its expenses are kept.")
                             .font(.footnote).foregroundStyle(.secondary)
                     } header: { Text("Trips").foregroundStyle(.white) }

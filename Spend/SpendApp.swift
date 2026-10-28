@@ -14,13 +14,14 @@ import SwiftData
                 .tint(Theme.accent)
                 .task { await fx.refreshIfStale() }
         }
-        .modelContainer(for: [Expense.self, Allocation.self, Trip.self])
+        .modelContainer(for: [Expense.self, Allocation.self, Trip.self, Budget.self])
     }
 }
 
 struct RootView: View {
     @Environment(\.modelContext) private var ctx
     @Environment(CurrencyStore.self) private var fx
+    @Environment(\.scenePhase) private var scenePhase
     @State private var tab = 0
     @AppStorage("activeProfile") private var activeID = ""
     @State private var showDemoAdd = false
@@ -29,9 +30,11 @@ struct RootView: View {
         TabView(selection: $tab) {
             OverviewView().tabItem { Label("Overview", systemImage: "chart.pie") }.tag(0)
             ExpensesView().tabItem { Label("Expenses", systemImage: "list.bullet") }.tag(1)
-            SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }.tag(2)
+            BudgetView().tabItem { Label("Budget", systemImage: "target") }.tag(2)
+            SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }.tag(3)
         }
-        .task { bootstrapProfiles() }
+        .task { bootstrapProfiles(); RepeatEngine.run(ctx) }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { RepeatEngine.run(ctx) } }
         #if DEBUG
         .sheet(isPresented: $showDemoAdd) { EntryView() }
         .task {

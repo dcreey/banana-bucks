@@ -105,7 +105,7 @@ struct TripEditor: View {
             }
             .confirmationDialog("Delete this trip?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
-                    if let trip { ctx.delete(trip) }
+                    if let trip { trip.detachSpreadExpenses(); ctx.delete(trip) }
                     dismiss()
                     onDelete()
                 }
@@ -131,48 +131,57 @@ struct TripEditor: View {
     }
 }
 
-/// A trip's spending by week or month across its dates, with a toggle between the two.
+/// One week or month of a trip, clipped to the trip's dates, with what was spent in it.
+struct TripBucket: Identifiable {
+    let id: Date
+    let from: Date
+    let to: Date
+    let members: [Expense]
+    /// What was spent on, biggest first.
+    let cats: [CategoryTotal]
+    var total: Double { cats.reduce(0) { $0 + $1.total } }
+}
+
+extension Trip {
+    /// Weeks or months that have started, newest first. A trip that hasn't begun has none.
+    func buckets(_ scope: ReportScope) -> [TripBucket] {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        let unit: Calendar.Component = scope == .week ? .weekOfYear : .month
+        let all = members
+        var out: [TripBucket] = []
+        var cursor = scope == .week ? start.weekStart : start.monthStart
+        while cursor <= min(lastDay, today), out.count < 400 {
+            let next = cal.date(byAdding: unit, value: 1, to: cursor) ?? lastDay.addingTimeInterval(86400)
+            let from = max(cursor, start)
+            let to = min(cal.date(byAdding: .day, value: -1, to: next) ?? next, lastDay)
+            var sums: [String: Double] = [:]
+            var inside: [Expense] = []
+            for e in all {
+                let share = e.share(of: self, from: from, to: to)
+                if share > 0 { sums[e.category, default: 0] += share; inside.append(e) }
+            }
+            let cats = sums.map { CategoryTotal(name: $0.key, total: $0.value) }.sorted { $0.total > $1.total }
+            out.append(TripBucket(id: cursor, from: from, to: to,
+                                  members: inside.sorted { $0.date > $1.date }, cats: cats))
+            cursor = next
+        }
+        return out.reversed()
+    }
+}
+
+/// A trip's spending by week or month, for the weeks that have started. Each card opens that period's expenses.
 struct TripBreakdown: View {
     let trip: Trip
     @State private var scope = ReportScope.week
     @AppStorage("language") private var language = AppLanguage.es.rawValue
 
-    private struct Bucket: Identifiable {
-        let id: Date
-        let from: Date
-        let to: Date
-        var total: Double
-        /// What was spent on, biggest first.
-        var cats: [CategoryTotal]
-    }
-
-    /// One bucket per week or month overlapping the trip, including empty ones, clipped to the trip's dates.
-    /// Newest first, so the current period is at the top.
-    private var buckets: [Bucket] {
-        let cal = Calendar.current
-        let granularity: Calendar.Component = scope == .week ? .weekOfYear : .month
-        let members = trip.members
-        var out: [Bucket] = []
-        var cursor = scope == .week ? trip.start.weekStart : trip.start.monthStart
-        while cursor <= trip.lastDay, out.count < 400 {
-            let next = cal.date(byAdding: scope == .week ? .weekOfYear : .month, value: 1, to: cursor) ?? trip.lastDay.addingTimeInterval(86400)
-            let from = max(cursor, trip.start)
-            let to = min(cal.date(byAdding: .day, value: -1, to: next) ?? next, trip.lastDay)
-            let inBucket = members.filter { cal.isDate($0.date, equalTo: cursor, toGranularity: granularity) }
-            let cats = Dictionary(grouping: inBucket, by: \.category)
-                .map { CategoryTotal(name: $0.key, total: $0.value.reduce(0) { $0 + $1.usdAmount }) }
-                .sorted { $0.total > $1.total }
-            out.append(Bucket(id: cursor, from: from, to: to, total: cats.reduce(0) { $0 + $1.total }, cats: cats))
-            cursor = next
-        }
-        return out.reversed()
-    }
-
-    private func label(_ b: Bucket) -> String {
+    private func label(_ b: TripBucket) -> String {
         scope == .week ? range(b.from, b.to) : b.id.formatted(.dateTime.month(.wide).year().locale(Lang.locale))
     }
 
     var body: some View {
+        let buckets = trip.buckets(scope)
         let peak = buckets.map(\.total).max() ?? 0
         VStack(spacing: 12) {
             Picker("Scope", selection: $scope) {
@@ -182,42 +191,93 @@ struct TripBreakdown: View {
             .padding(4)
             .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
 
+            if buckets.isEmpty {
+                ContentUnavailableView("Nothing yet", systemImage: "calendar",
+                                       description: Text("This trip hasn't started."))
+                    .padding(24).frame(maxWidth: .infinity)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
+            }
             VStack(spacing: 14) {
                 ForEach(buckets) { b in
-                    VStack(spacing: 8) {
-                        HStack {
-                            Text(label(b)).font(.headline)
-                            Spacer()
-                            Text(usd(b.total)).monospacedDigit().foregroundStyle(b.total > 0 ? .primary : .secondary)
-                        }
-                        GeometryReader { g in
-                            HStack(spacing: 1) {
-                                ForEach(b.cats) { c in
-                                    Rectangle().fill(Categories.info(c.name).color)
-                                        .frame(width: b.total > 0 ? g.size.width * (b.total / peak) * (c.total / b.total) : 0)
-                                }
-                            }
-                            .clipShape(Capsule())
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .frame(height: 6)
-                        ForEach(b.cats) { c in
-                            let info = Categories.info(c.name)
-                            HStack(spacing: 10) {
-                                Image(systemName: info.symbol).foregroundStyle(info.color).frame(width: 22)
-                                Text(info.title).font(.subheadline)
-                                Spacer()
-                                Text("\(b.total > 0 ? Int((c.total / b.total * 100).rounded()) : 0)%")
-                                    .font(.caption).foregroundStyle(.secondary)
-                                Text(usd(c.total)).font(.subheadline.monospacedDigit())
-                                    .frame(minWidth: 76, alignment: .trailing)
-                            }
-                        }
+                    NavigationLink { BucketExpensesView(trip: trip, bucket: b, title: label(b)) } label: {
+                        card(b, peak: peak)
                     }
-                    .padding(.vertical, 12).padding(.horizontal, 14)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
+                    .buttonStyle(.plain)
                 }
             }
         }
+    }
+
+    private func card(_ b: TripBucket, peak: Double) -> some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text(label(b)).font(.headline)
+                Spacer()
+                Text(usd(b.total)).font(.headline.monospacedDigit()).foregroundStyle(b.total > 0 ? .primary : .secondary)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            GeometryReader { g in
+                HStack(spacing: 1) {
+                    ForEach(b.cats) { c in
+                        Rectangle().fill(Categories.info(c.name).color)
+                            .frame(width: b.total > 0 ? g.size.width * (b.total / peak) * (c.total / b.total) : 0)
+                    }
+                }
+                .clipShape(Capsule())
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(height: 6)
+            ForEach(b.cats) { c in
+                let info = Categories.info(c.name)
+                HStack(spacing: 10) {
+                    Image(systemName: info.symbol).foregroundStyle(info.color).frame(width: 22)
+                    Text(info.title).font(.subheadline)
+                    Spacer()
+                    Text("\(b.total > 0 ? Int((c.total / b.total * 100).rounded()) : 0)%")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Text(usd(c.total)).font(.subheadline.monospacedDigit())
+                        .frame(minWidth: 76, alignment: .trailing)
+                }
+            }
+        }
+        .padding(.vertical, 12).padding(.horizontal, 14)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
+        .contentShape(Rectangle())
+    }
+}
+
+/// The expenses behind one week or month of a trip; tap one to edit it, swipe to delete.
+struct BucketExpensesView: View {
+    let trip: Trip
+    let bucket: TripBucket
+    let title: String
+    @Environment(\.modelContext) private var ctx
+    @State private var editing: Expense?
+    @AppStorage("language") private var language = AppLanguage.es.rawValue
+
+    var body: some View {
+        // Rows can be deleted or re-dated out of this period while the screen is up.
+        let rows = bucket.members.filter { !$0.isDeleted && $0.share(of: trip, from: bucket.from, to: bucket.to) > 0 }
+        List {
+            Section {
+                ForEach(rows) { e in
+                    Button { editing = e } label: { ExpenseRow(expense: e, showTrip: false, showDate: true) }
+                        .foregroundStyle(.primary)
+                }
+                .onDelete { $0.forEach { ctx.delete(rows[$0]) } }
+                .listRowBackground(Theme.card)
+            } footer: {
+                if rows.contains(where: \.spansTrip) {
+                    Text("Spread-across-trip expenses are shown in full here but only their share counts in this period.")
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(AppBackground())
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Theme.deepGreen.opacity(0.92), for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .sheet(item: $editing) { EntryView(editing: $0) }
     }
 }

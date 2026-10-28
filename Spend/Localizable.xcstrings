@@ -1022,6 +1022,216 @@
         }
       }
     },
+    "Title": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Título"
+          }
+        }
+      }
+    },
+    "Spread across trip": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repartir en todo el viaje"
+          }
+        }
+      }
+    },
+    "Not tied to a day: split evenly across every day of the trip.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No está ligado a un día: se reparte por igual entre todos los días del viaje."
+          }
+        }
+      }
+    },
+    "Whole trip": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo el viaje"
+          }
+        }
+      }
+    },
+    "Repeat": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repetir"
+          }
+        }
+      }
+    },
+    "Never": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nunca"
+          }
+        }
+      }
+    },
+    "Daily": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diario"
+          }
+        }
+      }
+    },
+    "Weekly": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semanal"
+          }
+        }
+      }
+    },
+    "Monthly": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mensual"
+          }
+        }
+      }
+    },
+    "A copy is added on each occurrence, up to today and only while a trip covers the date.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se agrega una copia en cada repetición, hasta hoy y solo si un viaje cubre la fecha."
+          }
+        }
+      }
+    },
+    "Budget": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presupuesto"
+          }
+        }
+      }
+    },
+    "Total budget": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presupuesto total"
+          }
+        }
+      }
+    },
+    "Budget per week": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presupuesto por semana"
+          }
+        }
+      }
+    },
+    "Budget per month": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presupuesto por mes"
+          }
+        }
+      }
+    },
+    "Add category budget": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agregar presupuesto por categoría"
+          }
+        }
+      }
+    },
+    "Set an amount above to see how spending compares.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Define un monto arriba para ver cómo se compara el gasto."
+          }
+        }
+      }
+    },
+    "This trip hasn't started.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este viaje aún no empieza."
+          }
+        }
+      }
+    },
+    "Nothing yet": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún nada"
+          }
+        }
+      }
+    },
+    "%@ over": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ de más"
+          }
+        }
+      }
+    },
+    "%@ left": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ restantes"
+          }
+        }
+      }
+    },
+    "Spread-across-trip expenses are shown in full here but only their share counts in this period.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los gastos repartidos en el viaje se muestran completos aquí, pero solo su parte cuenta en este periodo."
+          }
+        }
+      }
+    },
     "Expenses dated within these days join the trip automatically.": {
       "localizations": {
         "es-MX": {
