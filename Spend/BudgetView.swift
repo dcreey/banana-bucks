@@ -1,16 +1,41 @@
 import SwiftUI
 import SwiftData
 
-/// Spending limits per trip: one overall amount for the whole trip, each week or each month, plus optional limits
-/// per category. Progress is shown for the weeks or months that have started.
+/// One monthly spending limit, plus optional monthly limits per category, kept per profile. It applies to every trip:
+/// a trip, week or month gets the share of a month it covers. All amounts are USD.
+struct BudgetPlan: Codable, Equatable {
+    var monthly = 0.0
+    var categories: [String: Double] = [:]
+
+    var isEmpty: Bool { monthly <= 0 && !categories.values.contains { $0 > 0 } }
+
+    /// The part of `monthly` that `from...to` covers, counting each calendar month by the fraction of it the range takes.
+    func allowance(_ monthly: Double, from: Date, to: Date) -> Double {
+        let cal = Calendar.current
+        var total = 0.0
+        var cursor = from.monthStart
+        while cursor <= to {
+            let next = cal.date(byAdding: .month, value: 1, to: cursor) ?? to.addingTimeInterval(86400)
+            let lo = max(cursor, from), hi = min(cal.date(byAdding: .day, value: -1, to: next) ?? next, to)
+            let days = (cal.dateComponents([.day], from: lo, to: hi).day ?? 0) + 1
+            let inMonth = cal.range(of: .day, in: .month, for: cursor)?.count ?? 30
+            total += monthly * Double(days) / Double(inMonth)
+            cursor = next
+        }
+        return total
+    }
+}
+
+/// Monthly budget for every trip: how the selected trip is doing overall, by week and by month, then the budget itself.
 struct BudgetView: View {
-    @Environment(\.modelContext) private var ctx
     @Query private var allTrips: [Trip]
     @Query(sort: \Profile.createdAt) private var profiles: [Profile]
     @AppStorage("activeProfile") private var activeID = ""
+    @AppStorage("budgetPlans") private var plansJSON = ""
     @AppStorage("language") private var language = AppLanguage.es.rawValue
     @State private var tripID: PersistentIdentifier?
 
+    private var profileKey: String { profiles.active(activeID)?.id.uuidString ?? "" }
     private var trips: [Trip] {
         allTrips.filter { $0.profile?.id == profiles.active(activeID)?.id }.sorted { $0.start > $1.start }
     }
@@ -19,19 +44,38 @@ struct BudgetView: View {
         trips.first { $0.persistentModelID == tripID } ?? trips.first(where: \.isActive) ?? trips.first
     }
 
+    private var plans: [String: BudgetPlan] {
+        plansJSON.data(using: .utf8).flatMap { try? JSONDecoder().decode([String: BudgetPlan].self, from: $0) } ?? [:]
+    }
+    private var plan: Binding<BudgetPlan> {
+        Binding(get: { plans[profileKey] ?? BudgetPlan() },
+                set: { new in
+                    var all = plans
+                    all[profileKey] = new
+                    plansJSON = (try? JSONEncoder().encode(all)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                })
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
                     if let trip {
                         tripMenu(trip)
-                        BudgetEditor(trip: trip)
+                        if plan.wrappedValue.isEmpty {
+                            Text("Set a monthly budget below to see how each trip compares.")
+                                .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(14).background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
+                        } else {
+                            BudgetProgress(trip: trip, plan: plan.wrappedValue)
+                        }
                     } else {
                         ContentUnavailableView("No trips yet", systemImage: "airplane",
                                                description: Text("Create a trip to start tracking expenses."))
                             .padding(24).frame(maxWidth: .infinity)
                             .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
                     }
+                    BudgetSetup(plan: plan).id(profileKey)
                 }
                 .padding(16)
             }
@@ -66,129 +110,44 @@ struct BudgetView: View {
     }
 }
 
-/// Edits and charts one trip's budget. The Budget row is created the first time something is entered.
-private struct BudgetEditor: View {
+/// The trip's spending against the plan: the whole trip first, then each week or month that has started.
+private struct BudgetProgress: View {
     let trip: Trip
-    @Environment(\.modelContext) private var ctx
+    let plan: BudgetPlan
+    @State private var scope = ReportScope.week
 
-    private var budget: Budget? { trip.budget }
-    private var period: String { budget?.period ?? "trip" }
-
-    private func ensure() -> Budget {
-        if let b = trip.budget { return b }
-        let b = Budget()
-        ctx.insert(b)
-        b.trip = trip
-        return b
-    }
-
-    private var amount: Binding<Double> {
-        Binding(get: { budget?.amount ?? 0 }, set: { ensure().amount = $0 })
-    }
-    private var periodBinding: Binding<String> {
-        Binding(get: { period }, set: { ensure().period = $0 })
-    }
-    private func limit(_ category: String) -> Binding<Double> {
-        Binding(get: { budget?.categories[category] ?? 0 },
-                set: { v in var c = ensure().categories; c[category] = v; ensure().categories = c })
-    }
-    private var limitedCategories: [String] {
-        Categories.all.map(\.name).filter { budget?.categories[$0] != nil }
-    }
-    private var unusedCategories: [ExpenseCategory] {
-        Categories.all.filter { budget?.categories[$0.name] == nil }
-    }
+    private var limited: [String] { Categories.all.map(\.name).filter { (plan.categories[$0] ?? 0) > 0 } }
 
     var body: some View {
         if trip.isDeleted { Color.clear } else {
+            let buckets = trip.buckets(scope)
             VStack(spacing: 16) {
-                setup
-                progress
-            }
-        }
-    }
-
-    // MARK: setup
-
-    private var setup: some View {
-        VStack(spacing: 0) {
-            Picker("Budget period", selection: periodBinding) {
-                Text("Trip").tag("trip")
-                Text("Week").tag("week")
-                Text("Month").tag("month")
-            }
-            .pickerStyle(.segmented).padding(14)
-            Divider().padding(.leading, 14)
-            HStack {
-                Text(period == "trip" ? "Total budget" : period == "week" ? "Budget per week" : "Budget per month")
-                Spacer()
-                AmountField(value: amount).frame(width: 130)
-            }
-            .padding(14)
-            ForEach(limitedCategories, id: \.self) { name in
-                let info = Categories.info(name)
-                Divider().padding(.leading, 14)
-                HStack(spacing: 10) {
-                    Image(systemName: info.symbol).foregroundStyle(info.color).frame(width: 24)
-                    Text(info.title)
-                    Spacer()
-                    AmountField(value: limit(name)).frame(width: 110)
-                    Button {
-                        var c = ensure().categories; c[name] = nil; ensure().categories = c
-                    } label: { Image(systemName: "minus.circle.fill").foregroundStyle(.secondary) }
-                        .buttonStyle(.plain)
+                card(title: trip.name, subtitle: tripRange(trip), from: trip.start, to: trip.lastDay,
+                     spent: trip.total,
+                     byCategory: Dictionary(grouping: trip.members, by: \.category)
+                        .mapValues { $0.reduce(0) { $0 + $1.usdAmount } })
+                Picker("Scope", selection: $scope) {
+                    Text("Week").tag(ReportScope.week)
+                    Text("Month").tag(ReportScope.month)
                 }
-                .padding(14)
-            }
-            Divider().padding(.leading, 14)
-            Menu {
-                ForEach(unusedCategories) { c in
-                    Button { var m = ensure().categories; m[c.name] = 0; ensure().categories = m } label: {
-                        Label(c.title, systemImage: c.symbol)
-                    }
-                }
-            } label: {
-                Label("Add category budget", systemImage: "plus").frame(maxWidth: .infinity, alignment: .leading)
-                    .foregroundStyle(Theme.accent)
-            }
-            .disabled(unusedCategories.isEmpty)
-            .padding(14)
-        }
-        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
-    }
-
-    // MARK: progress
-
-    @ViewBuilder private var progress: some View {
-        if let budget, budget.amount > 0 || budget.categories.values.contains(where: { $0 > 0 }) {
-            if period == "trip" {
-                progressCard(title: trip.name, subtitle: tripRange(trip), spent: trip.total,
-                             spentByCategory: Dictionary(grouping: trip.members, by: \.category)
-                                .mapValues { $0.reduce(0) { $0 + $1.usdAmount } },
-                             budget: budget)
-            } else {
-                let scope: ReportScope = period == "week" ? .week : .month
-                let buckets = trip.buckets(scope)
+                .pickerStyle(.segmented)
                 if buckets.isEmpty {
                     Text("This trip hasn't started.").font(.footnote).foregroundStyle(.secondary)
                 }
                 ForEach(buckets) { b in
-                    progressCard(title: scope == .week ? range(b.from, b.to)
-                                    : b.id.formatted(.dateTime.month(.wide).year().locale(Lang.locale)),
-                                 subtitle: nil, spent: b.total,
-                                 spentByCategory: Dictionary(uniqueKeysWithValues: b.cats.map { ($0.name, $0.total) }),
-                                 budget: budget)
+                    card(title: scope == .week ? range(b.from, b.to)
+                            : b.id.formatted(.dateTime.month(.wide).year().locale(Lang.locale)),
+                         subtitle: nil, from: b.from, to: b.to, spent: b.total,
+                         byCategory: Dictionary(uniqueKeysWithValues: b.cats.map { ($0.name, $0.total) }))
                 }
             }
-        } else {
-            Text("Set an amount above to see how spending compares.")
-                .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    private func progressCard(title: String, subtitle: String?, spent: Double,
-                              spentByCategory: [String: Double], budget: Budget) -> some View {
-        VStack(spacing: 10) {
+    private func card(title: String, subtitle: String?, from: Date, to: Date, spent: Double,
+                      byCategory: [String: Double]) -> some View {
+        let allowed = plan.allowance(plan.monthly, from: from, to: to)
+        return VStack(spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.headline)
@@ -196,15 +155,29 @@ private struct BudgetEditor: View {
                 }
                 Spacer()
             }
-            if budget.amount > 0 { meter(spent: spent, limit: budget.amount, label: tr("Total")) }
-            ForEach(Categories.all.map(\.name).filter { (budget.categories[$0] ?? 0) > 0 }, id: \.self) { name in
-                meter(spent: spentByCategory[name] ?? 0, limit: budget.categories[name] ?? 0,
-                      label: Categories.info(name).title, symbol: Categories.info(name).symbol,
-                      color: Categories.info(name).color)
+            if plan.monthly > 0 {
+                meter(spent: spent, limit: allowed, label: tr("Total"))
+                if let pace = pace(spent: spent, limit: allowed, from: from, to: to) { pace }
+            }
+            ForEach(limited, id: \.self) { name in
+                let info = Categories.info(name)
+                meter(spent: byCategory[name] ?? 0, limit: plan.allowance(plan.categories[name] ?? 0, from: from, to: to),
+                      label: info.title, symbol: info.symbol, color: info.color)
             }
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
+    }
+
+    /// For a period still running: where today's spending rate would land by its last day.
+    private func pace(spent: Double, limit: Double, from: Date, to: Date) -> Text? {
+        let cal = Calendar.current, today = cal.startOfDay(for: Date())
+        guard to > today, spent > 0, today >= from else { return nil }
+        let elapsed = Double((cal.dateComponents([.day], from: from, to: today).day ?? 0) + 1)
+        let total = Double((cal.dateComponents([.day], from: from, to: to).day ?? 0) + 1)
+        let projected = spent / elapsed * total
+        return Text(tr("On pace for %@", usd(projected)))
+            .font(.caption).foregroundStyle(projected > limit ? Color.red : Color.secondary)
     }
 
     private func meter(spent: Double, limit: Double, label: String, symbol: String? = nil, color: Color = Theme.accent) -> some View {
@@ -229,6 +202,61 @@ private struct BudgetEditor: View {
                 Text(over ? tr("%@ over", usd(spent - limit)) : tr("%@ left", usd(limit - spent)))
                     .font(.caption).foregroundStyle(over ? Color.red : Color.secondary)
             }
+        }
+    }
+}
+
+/// The monthly amount and the category limits worth tracking, saved as they are typed.
+private struct BudgetSetup: View {
+    @Binding var plan: BudgetPlan
+
+    private var limited: [String] { Categories.all.map(\.name).filter { plan.categories[$0] != nil } }
+    private var unused: [ExpenseCategory] { Categories.all.filter { plan.categories[$0.name] == nil } }
+
+    private func limit(_ name: String) -> Binding<Double> {
+        Binding(get: { plan.categories[name] ?? 0 }, set: { plan.categories[name] = $0 })
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(spacing: 0) {
+                HStack {
+                    Text("Monthly budget")
+                    Spacer()
+                    AmountField(value: $plan.monthly).frame(width: 130)
+                }
+                .padding(14)
+                ForEach(limited, id: \.self) { name in
+                    let info = Categories.info(name)
+                    Divider().padding(.leading, 14)
+                    HStack(spacing: 10) {
+                        Image(systemName: info.symbol).foregroundStyle(info.color).frame(width: 24)
+                        Text(info.title)
+                        Spacer()
+                        AmountField(value: limit(name)).frame(width: 110)
+                        Button { plan.categories[name] = nil } label: {
+                            Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(14)
+                }
+                Divider().padding(.leading, 14)
+                Menu {
+                    ForEach(unused) { c in
+                        Button { plan.categories[c.name] = 0 } label: { Label(c.title, systemImage: c.symbol) }
+                    }
+                } label: {
+                    Label("Add category budget", systemImage: "plus").frame(maxWidth: .infinity, alignment: .leading)
+                        .foregroundStyle(Theme.accent)
+                }
+                .disabled(unused.isEmpty)
+                .padding(14)
+            }
+            .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
+            Text("Applies to every trip. A longer or shorter trip gets its share of the month, so six weeks is about a month and a half.")
+                .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12).background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
         }
     }
 }

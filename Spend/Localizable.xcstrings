@@ -1241,6 +1241,46 @@
           }
         }
       }
+    },
+    "Set a monthly budget below to see how each trip compares.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Define un presupuesto mensual abajo para ver cómo va cada viaje."
+          }
+        }
+      }
+    },
+    "On pace for %@": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al ritmo actual: %@"
+          }
+        }
+      }
+    },
+    "Monthly budget": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presupuesto mensual"
+          }
+        }
+      }
+    },
+    "Applies to every trip. A longer or shorter trip gets its share of the month, so six weeks is about a month and a half.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se aplica a todos los viajes. Un viaje más largo o más corto recibe su parte del mes, así que seis semanas son cerca de mes y medio."
+          }
+        }
+      }
     }
   }
 }

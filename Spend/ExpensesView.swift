@@ -133,17 +133,6 @@ struct ExpensesView: View {
                                     .listRowInsets(EdgeInsets())
                             }
                         }
-                        if !wholeTrip.isEmpty {
-                            Section(header: Text("Whole trip").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                                .padding(.horizontal, 12).padding(.vertical, 5)
-                                .background(Capsule().fill(Theme.card))) {
-                                ForEach(wholeTrip) { e in
-                                    Button { editing = e } label: { ExpenseRow(expense: e) }.foregroundStyle(.primary)
-                                }
-                                .onDelete { idx in idx.forEach { ctx.delete(wholeTrip[$0]) } }
-                                .listRowBackground(Theme.card)
-                            }
-                        }
                         ForEach(days, id: \.day) { group in
                             Section(header: Text(title(group.day)).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                                 .padding(.horizontal, 12).padding(.vertical, 5)
@@ -152,6 +141,17 @@ struct ExpensesView: View {
                                     Button { editing = e } label: { ExpenseRow(expense: e) }.foregroundStyle(.primary)
                                 }
                                 .onDelete { idx in idx.forEach { ctx.delete(group.items[$0]) } }
+                                .listRowBackground(Theme.card)
+                            }
+                        }
+                        if !wholeTrip.isEmpty {
+                            Section(header: Text("Whole trip").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                                .padding(.horizontal, 12).padding(.vertical, 5)
+                                .background(Capsule().fill(Theme.card))) {
+                                ForEach(wholeTrip) { e in
+                                    Button { editing = e } label: { ExpenseRow(expense: e) }.foregroundStyle(.primary)
+                                }
+                                .onDelete { idx in idx.forEach { ctx.delete(wholeTrip[$0]) } }
                                 .listRowBackground(Theme.card)
                             }
                         }
