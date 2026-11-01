@@ -122,6 +122,10 @@ private struct BudgetProgress: View {
         if trip.isDeleted { Color.clear } else {
             let buckets = trip.buckets(scope)
             VStack(spacing: 16) {
+                if let current = trip.buckets(.week).first(where: { $0.from <= Date() && Date() < $0.to.addingTimeInterval(86400) }) {
+                    card(title: tr("This week"), subtitle: range(current.from, current.to), from: current.from, to: current.to,
+                         spent: current.total, byCategory: Dictionary(uniqueKeysWithValues: current.cats.map { ($0.name, $0.total) }))
+                }
                 card(title: trip.name, subtitle: tripRange(trip), from: trip.start, to: trip.lastDay,
                      spent: trip.total,
                      byCategory: Dictionary(grouping: trip.members, by: \.category)
@@ -157,7 +161,6 @@ private struct BudgetProgress: View {
             }
             if plan.monthly > 0 {
                 meter(spent: spent, limit: allowed, label: tr("Total"))
-                if let pace = pace(spent: spent, limit: allowed, from: from, to: to) { pace }
             }
             ForEach(limited, id: \.self) { name in
                 let info = Categories.info(name)
@@ -167,17 +170,6 @@ private struct BudgetProgress: View {
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
-    }
-
-    /// For a period still running: where today's spending rate would land by its last day.
-    private func pace(spent: Double, limit: Double, from: Date, to: Date) -> Text? {
-        let cal = Calendar.current, today = cal.startOfDay(for: Date())
-        guard to > today, spent > 0, today >= from else { return nil }
-        let elapsed = Double((cal.dateComponents([.day], from: from, to: today).day ?? 0) + 1)
-        let total = Double((cal.dateComponents([.day], from: from, to: to).day ?? 0) + 1)
-        let projected = spent / elapsed * total
-        return Text(tr("On pace for %@", usd(projected)))
-            .font(.caption).foregroundStyle(projected > limit ? Color.red : Color.secondary)
     }
 
     private func meter(spent: Double, limit: Double, label: String, symbol: String? = nil, color: Color = Theme.accent) -> some View {

@@ -33,6 +33,11 @@ struct RootView: View {
             BudgetView().tabItem { Label("Budget", systemImage: "target") }.tag(2)
             SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }.tag(3)
         }
+        .simultaneousGesture(DragGesture(minimumDistance: 40).onEnded { v in
+            guard abs(v.translation.width) > abs(v.translation.height) * 2 else { return }
+            let next = tab + (v.translation.width < 0 ? 1 : -1)
+            if (0...3).contains(next) { withAnimation { tab = next } }
+        })
         .task { bootstrapProfiles(); RepeatEngine.run(ctx) }
         .onChange(of: scenePhase) { _, phase in if phase == .active { RepeatEngine.run(ctx) } }
         #if DEBUG

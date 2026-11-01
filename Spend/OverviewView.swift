@@ -95,8 +95,6 @@ struct TripSummary: View {
                     .background(Capsule().fill(trip.isActive ? Theme.yellow : Color.white.opacity(0.15)))
                     .foregroundStyle(trip.isActive ? Theme.deepGreen : Color.white)
             }
-            Text(usd(trip.total)).font(.system(size: 44, weight: .semibold, design: .rounded).monospacedDigit())
-                .lineLimit(1).minimumScaleFactor(0.5)
             Text("\(tripRange(trip)) · \(trip.dayCount == 1 ? tr("1 day") : tr("%lld days", trip.dayCount)) · \(count == 1 ? tr("1 expense") : tr("%lld expenses", count))")
                 .font(.footnote).foregroundStyle(.secondary)
         }
@@ -163,6 +161,11 @@ struct RankedList: View {
 }
 
 extension Date {
-    var weekStart: Date { Calendar.current.dateInterval(of: .weekOfYear, for: self)?.start ?? self }
+    /// The Monday on or before this date.
+    var weekStart: Date {
+        var cal = Calendar.current
+        cal.firstWeekday = 2
+        return cal.dateInterval(of: .weekOfYear, for: self)?.start ?? self
+    }
     func addingWeeks(_ n: Int) -> Date { Calendar.current.date(byAdding: .weekOfYear, value: n, to: self) ?? self }
 }

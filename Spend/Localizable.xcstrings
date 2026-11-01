@@ -1252,16 +1252,6 @@
         }
       }
     },
-    "On pace for %@": {
-      "localizations": {
-        "es-MX": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Al ritmo actual: %@"
-          }
-        }
-      }
-    },
     "Monthly budget": {
       "localizations": {
         "es-MX": {
@@ -1278,6 +1268,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Se aplica a todos los viajes. Un viaje más largo o más corto recibe su parte del mes, así que seis semanas son cerca de mes y medio."
+          }
+        }
+      }
+    },
+    "This week": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta semana"
+          }
+        }
+      }
+    },
+    "Spent %@": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gastado %@"
           }
         }
       }

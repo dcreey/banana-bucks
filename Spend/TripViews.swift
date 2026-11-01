@@ -175,6 +175,12 @@ struct TripBreakdown: View {
     let trip: Trip
     @State private var scope = ReportScope.week
     @AppStorage("language") private var language = AppLanguage.es.rawValue
+    @AppStorage("budgetPlans") private var plansJSON = ""
+    @AppStorage("activeProfile") private var activeID = ""
+
+    private var plan: BudgetPlan? {
+        plansJSON.data(using: .utf8).flatMap { try? JSONDecoder().decode([String: BudgetPlan].self, from: $0) }?[activeID]
+    }
 
     private func label(_ b: TripBucket) -> String {
         scope == .week ? range(b.from, b.to) : b.id.formatted(.dateTime.month(.wide).year().locale(Lang.locale))
@@ -215,6 +221,16 @@ struct TripBreakdown: View {
                 Spacer()
                 Text(usd(b.total)).font(.headline.monospacedDigit()).foregroundStyle(b.total > 0 ? .primary : .secondary)
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            if let plan, plan.monthly > 0 {
+                let left = plan.allowance(plan.monthly, from: b.from, to: b.to) - b.total
+                HStack {
+                    Text(tr("Spent %@", usd(b.total)))
+                    Spacer()
+                    Text(left >= 0 ? tr("%@ left", usd(left)) : tr("%@ over", usd(-left)))
+                        .foregroundStyle(left >= 0 ? Color.secondary : Color.red)
+                }
+                .font(.caption)
             }
             GeometryReader { g in
                 HStack(spacing: 1) {
