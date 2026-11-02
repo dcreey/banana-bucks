@@ -34,6 +34,7 @@ struct BudgetView: View {
     @AppStorage("budgetPlans") private var plansJSON = ""
     @AppStorage("language") private var language = AppLanguage.es.rawValue
     @State private var tripID: PersistentIdentifier?
+    @State private var rainID = 0
 
     private var profileKey: String { profiles.active(activeID)?.id.uuidString ?? "" }
     private var trips: [Trip] {
@@ -67,7 +68,7 @@ struct BudgetView: View {
                                 .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(14).background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
                         } else {
-                            BudgetProgress(trip: trip, plan: plan.wrappedValue)
+                            BudgetProgress(trip: trip, plan: plan.wrappedValue, onUnderBudget: { rainID += 1 })
                         }
                     } else {
                         ContentUnavailableView("No trips yet", systemImage: "airplane",
@@ -86,6 +87,7 @@ struct BudgetView: View {
             .toolbarBackground(Theme.deepGreen.opacity(0.92), for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar { ToolbarItem(placement: .topBarLeading) { ProfileMenu() } }
+            .overlay { if rainID > 0 { BananaRain().id(rainID) } }
         }
     }
 
@@ -114,7 +116,9 @@ struct BudgetView: View {
 private struct BudgetProgress: View {
     let trip: Trip
     let plan: BudgetPlan
+    var onUnderBudget: () -> Void = {}
     @State private var scope = ReportScope.week
+    @State private var closeNote: String?
 
     private var limited: [String] { Categories.all.map(\.name).filter { (plan.categories[$0] ?? 0) > 0 } }
 
@@ -125,6 +129,7 @@ private struct BudgetProgress: View {
                 if let current = trip.buckets(.week).first(where: { $0.from <= Date() && Date() < $0.to.addingTimeInterval(86400) }) {
                     card(title: tr("This week"), subtitle: range(current.from, current.to), from: current.from, to: current.to,
                          spent: current.total, byCategory: Dictionary(uniqueKeysWithValues: current.cats.map { ($0.name, $0.total) }))
+                    closeWeekButton(current)
                 }
                 card(title: trip.name, subtitle: tripRange(trip), from: trip.start, to: trip.lastDay,
                      spent: trip.total,
@@ -145,6 +150,27 @@ private struct BudgetProgress: View {
                          byCategory: Dictionary(uniqueKeysWithValues: b.cats.map { ($0.name, $0.total) }))
                 }
             }
+        }
+    }
+
+    private func closeWeekButton(_ week: TripBucket) -> some View {
+        let allowed = plan.allowance(plan.monthly, from: week.from, to: week.to)
+        return VStack(spacing: 6) {
+            Button {
+                if plan.monthly > 0 && week.total <= allowed {
+                    closeNote = tr("Under budget this week. Nice!")
+                    onUnderBudget()
+                } else {
+                    closeNote = plan.monthly > 0 ? tr("Week closed. Over budget this time.") : tr("Set a monthly budget to see how the week went.")
+                }
+            } label: {
+                Label("Close out the week", systemImage: "checkmark.circle.fill")
+                    .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 12)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Theme.accent))
+                    .foregroundStyle(Theme.deepGreen)
+            }
+            .buttonStyle(.plain)
+            if let closeNote { Text(closeNote).font(.footnote).foregroundStyle(.secondary) }
         }
     }
 
@@ -277,5 +303,54 @@ private struct AmountField: View {
 
     private func format(_ v: Double) -> String {
         v == 0 ? "" : v.rounded() == v ? String(Int(v)) : String(v)
+    }
+}
+
+/// "Under budget!!" pops up big, then bananas fall from the top of the screen to the bottom, each at its own spot, size, spin and speed.
+private struct BananaRain: View {
+    private static let lead = 1.3
+
+    private struct Banana: Identifiable {
+        let id: Int
+        let x = Double.random(in: 0.02...0.98)
+        let size = Double.random(in: 28...60)
+        let spin = Double.random(in: -540...540)
+        let tilt = Double.random(in: 0...360)
+        let delay = Double.random(in: 0...3.8) + BananaRain.lead
+        let duration = Double.random(in: 1.8...3.4)
+    }
+
+    private let bananas = (0..<80).map { Banana(id: $0) }
+    @State private var fallen = false
+    @State private var shown = false
+    @State private var gone = false
+
+    var body: some View {
+        GeometryReader { g in
+            Theme.deepGreen.opacity(0.8)
+                .opacity(shown && !gone ? 1 : 0)
+            ForEach(bananas) { b in
+                Text("🍌").font(.system(size: b.size))
+                    .rotationEffect(.degrees(b.tilt + (fallen ? b.spin : 0)))
+                    .position(x: g.size.width * b.x, y: fallen ? g.size.height + 80 : -80)
+                    .animation(.easeIn(duration: b.duration).delay(b.delay), value: fallen)
+            }
+            Text("Under budget!!")
+                .font(.system(size: 72, weight: .heavy, design: .rounded))
+                .foregroundStyle(Theme.yellow)
+                .shadow(color: .black.opacity(0.6), radius: 8, y: 4)
+                .multilineTextAlignment(.center).minimumScaleFactor(0.5)
+                .padding(.horizontal, 24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .scaleEffect(shown ? 1 : 0.2)
+                .opacity(shown && !gone ? 1 : 0)
+        }
+        .allowsHitTesting(false)
+        .ignoresSafeArea()
+        .onAppear {
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.55)) { shown = true }
+            withAnimation(.easeOut(duration: 0.4).delay(Self.lead + 0.6)) { gone = true }
+            fallen = true
+        }
     }
 }

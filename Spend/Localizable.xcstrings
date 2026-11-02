@@ -1291,6 +1291,56 @@
           }
         }
       }
+    },
+    "Close out the week": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar la semana"
+          }
+        }
+      }
+    },
+    "Set a monthly budget to see how the week went.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Define un presupuesto mensual para ver cómo te fue en la semana."
+          }
+        }
+      }
+    },
+    "Under budget this week. Nice!": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¡Dentro del presupuesto esta semana!"
+          }
+        }
+      }
+    },
+    "Week closed. Over budget this time.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semana cerrada. Te pasaste del presupuesto esta vez."
+          }
+        }
+      }
+    },
+    "Under budget!!": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¡¡Dentro del presupuesto!!"
+          }
+        }
+      }
     }
   }
 }
