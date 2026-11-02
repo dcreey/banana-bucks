@@ -1,7 +1,16 @@
 import SwiftUI
 import SwiftData
+import CloudKit
 
 @main struct SpendApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    /// The local store. With the iCloud entitlement, SwiftData would otherwise try to mirror the whole store to iCloud by
+    /// itself (and refuse to open it, since the models are not built for that). Sharing goes through `CloudSync` instead.
+    static let container: ModelContainer = {
+        let schema = Schema([Expense.self, Allocation.self, Trip.self, Budget.self, ExpenseEvent.self, Profile.self])
+        do { return try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, cloudKitDatabase: .none)) }
+        catch { fatalError("Could not open the local store: \(error)") }
+    }()
     @State private var fx = CurrencyStore()
     @AppStorage("language") private var language = AppLanguage.es.rawValue
 
@@ -14,7 +23,7 @@ import SwiftData
                 .tint(Theme.accent)
                 .task { await fx.refreshIfStale() }
         }
-        .modelContainer(for: [Expense.self, Allocation.self, Trip.self, Budget.self, ExpenseEvent.self])
+        .modelContainer(Self.container)
     }
 }
 
@@ -38,8 +47,17 @@ struct RootView: View {
             let next = tab + (v.translation.width < 0 ? 1 : -1)
             if (0...3).contains(next) { withAnimation { tab = next } }
         })
-        .task { bootstrapProfiles(); RepeatEngine.run(ctx) }
-        .onChange(of: scenePhase) { _, phase in if phase == .active { RepeatEngine.run(ctx) } }
+        .task { bootstrapProfiles(); RepeatEngine.run(ctx); await CloudSync.shared.start(ctx) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { RepeatEngine.run(ctx); Task { await CloudSync.shared.syncNow() } }
+        }
+        .alert(tr("Join “%@”?", CloudSync.shared.pendingInvite?.share[CKShare.SystemFieldKey.title] as? String ?? ""),
+               isPresented: Binding(get: { CloudSync.shared.pendingInvite != nil }, set: { if !$0 { CloudSync.shared.answerInvite(false) } })) {
+            Button("Join") { CloudSync.shared.answerInvite(true) }
+            Button("Cancel", role: .cancel) { CloudSync.shared.answerInvite(false) }
+        } message: {
+            Text("Expenses of yours dated within the trip's days will be shared with the people on it, and theirs will show up here.")
+        }
         #if DEBUG
         .sheet(isPresented: $showDemoAdd) { EntryView() }
         .task {
@@ -48,16 +66,7 @@ struct RootView: View {
             if d.bool(forKey: "demoSeed") { DemoData.seed(ctx, fx: fx) }
             activeID = d.string(forKey: "activeProfile") ?? activeID
             tab = d.integer(forKey: "demoTab")
-            if let note = d.string(forKey: "demoOwnExpense") {      // an expense of our own inside the first trip, for sync tests
-                let trips = (try? ctx.fetch(FetchDescriptor<Trip>())) ?? []
-                if let t = trips.first(where: { $0.contains(Date()) }) ?? trips.first {
-                    let e = Expense(amount: 99, currency: "USD", rate: 1, usdAmount: 99, category: "Food & Drink", note: note, date: max(t.start, min(Date(), t.lastDay)))
-                    ctx.insert(e); e.profile = t.profile
-                    e.allocations.append(Allocation(monthStart: e.date.monthStart, usd: 99, date: e.date))
-                    try? ctx.save(); EventLog.recordSaved(e)
-                }
-            }
-            if d.bool(forKey: "autoAccept") { SyncManager.shared.start(name: d.string(forKey: "shareName") ?? "Sam") }
+            if d.bool(forKey: "demoInjectShare") { DemoData.injectSharedTrip(ctx) }
             if d.bool(forKey: "demoAdd") {
                 try? await Task.sleep(nanoseconds: 600_000_000)
                 showDemoAdd = true
@@ -83,7 +92,6 @@ struct RootView: View {
         EventLog.ensureUniqueIDs(ctx)
         try? ctx.save()
         EventLog.backfill(ctx)
-        SyncManager.shared.configure(ctx)
         if !profiles.contains(where: { $0.id.uuidString == activeID }) { activeID = first.id.uuidString }
     }
 }

@@ -16,25 +16,26 @@ import SwiftData
     var time: Date = Date()
     var authorName: String = ""
     var payload: Data?
+    var person: String = ""
 
     init(_ e: SyncEvent) {
         author = e.author; seq = e.seq; lamport = e.lamport; scope = e.scope
         kind = e.kind.rawValue; entityKind = e.entity; entityID = e.entityID
-        time = e.time; authorName = e.authorName; payload = e.payload
+        time = e.time; authorName = e.authorName; payload = e.payload; person = e.person
     }
 
     init(author: String, seq: Int, lamport: Int, scope: String?, kind: SyncEvent.Kind, entity: String, entityID: String,
-         time: Date, authorName: String, payload: Data?) {
+         time: Date, authorName: String, payload: Data?, person: String = "") {
         self.author = author; self.seq = seq; self.lamport = lamport; self.scope = scope
         self.kind = kind.rawValue; self.entityKind = entity; self.entityID = entityID
-        self.time = time; self.authorName = authorName; self.payload = payload
+        self.time = time; self.authorName = authorName; self.payload = payload; self.person = person
     }
 
     /// The wire form; nil for history-only entries.
     var wire: SyncEvent? {
         guard let scope, let k = SyncEvent.Kind(rawValue: kind) else { return nil }
         return SyncEvent(author: author, seq: seq, lamport: lamport, scope: scope, kind: k, entity: entityKind,
-                         entityID: entityID, time: time, authorName: authorName, payload: payload)
+                         entityID: entityID, time: time, authorName: authorName, payload: payload, person: person)
     }
 }
 
@@ -53,6 +54,12 @@ extension Notification.Name {
         let id = UUID().uuidString
         defaults.set(id, forKey: "deviceID")
         return id
+    }
+
+    /// Who we are to friends: our iCloud user once known (set by `CloudSync`), else this phone's id.
+    static var personID: String {
+        get { defaults.string(forKey: "personID") ?? deviceID }
+        set { defaults.set(newValue, forKey: "personID") }
     }
 
     /// What friends see next to our expenses.
@@ -105,7 +112,7 @@ extension Notification.Name {
 
     /// The scope a phone's own expense currently belongs to: its trip's id, if that trip is shared.
     private static func scope(of e: Expense) -> String? {
-        guard let t = e.owner, !t.sharedWith.isEmpty else { return nil }
+        guard let t = e.owner, t.isShared else { return nil }
         return t.id.uuidString
     }
 
@@ -116,7 +123,7 @@ extension Notification.Name {
                              payload: Data?, time: Date = Date(), quiet: Bool = false) -> ExpenseEvent {
         let c = nextCounters()
         let ev = ExpenseEvent(author: deviceID, seq: c.seq, lamport: c.lamport, scope: scope, kind: kind, entity: entity,
-                              entityID: entityID, time: time, authorName: displayName, payload: payload)
+                              entityID: entityID, time: time, authorName: displayName, payload: payload, person: personID)
         ctx.insert(ev)
         guard !quiet else { return ev }
         try? ctx.save()
@@ -155,7 +162,7 @@ extension Notification.Name {
     /// Call after a trip was saved: shares its new details with friends, and re-files every expense, because trips are
     /// found by date and a changed or new trip can pull expenses in or push them out of a shared one.
     static func tripSaved(_ t: Trip) {
-        if !t.sharedWith.isEmpty, let ctx = t.modelContext {
+        if t.isShared, let ctx = t.modelContext {
             emit(ctx, scope: t.id.uuidString, kind: .update, entity: "trip", entityID: t.id.uuidString, payload: encode(snapshot(t)))
         }
         refreshScopes(t.profile)
@@ -173,20 +180,23 @@ extension Notification.Name {
         }
     }
 
-    /// A friend accepted our offer: start sharing, and publish the trip and everything in it.
-    static func startSharing(_ t: Trip, with device: String) {
+    /// The trip was just shared through iCloud by us: publish it and everything in it.
+    static func startSharing(_ t: Trip) {
         guard let ctx = t.modelContext else { return }
-        if !t.sharedWith.contains(device) { t.sharedWith.append(device) }
+        if t.cloudRole.isEmpty { t.cloudRole = "owner" }
         try? ctx.save()
+        CloudSync.shared.prepareZone(for: t)
         tripSaved(t)
     }
 
-    /// Stop sharing a trip, keeping our expenses but not telling friends to remove them. Later events for them are
-    /// history only, so a friend's copy of the trip keeps what we already sent.
+    /// Stop sharing a trip, keeping our expenses. Entries made afterwards are history only, and a friend keeps what we
+    /// already sent.
     static func leave(_ t: Trip) {
-        guard let ctx = t.modelContext, !t.sharedWith.isEmpty else { return }
+        guard let ctx = t.modelContext, t.isShared else { return }
         let scope = t.id.uuidString
-        t.sharedWith = []
+        CloudSync.shared.stopSharing(tripID: scope, role: t.cloudRole, zoneOwner: t.cloudZoneOwner)
+        t.cloudRole = ""
+        t.cloudZoneOwner = ""
         for e in (t.profile?.expenses ?? []) where e.isMine {
             if let prev = latest(entity: e.id.uuidString, in: ctx), prev.scope == scope, prev.kind != SyncEvent.Kind.delete.rawValue {
                 emit(ctx, scope: nil, kind: .update, entity: "expense", entityID: e.id.uuidString, payload: encode(snapshot(e)))
@@ -213,38 +223,55 @@ extension Notification.Name {
         return ((try? ctx.fetch(d)) ?? []).compactMap(\.wire)
     }
 
-    /// Applies events received from a friend: stores them, then brings each affected entity to its newest state.
-    /// Returns how many new events were taken in.
+    /// Stores events received from iCloud, then brings every trip they touch up to date. `zoneOwner` is the iCloud user
+    /// whose zone they came from. Events are kept even if their trip has not arrived yet; the trip is created from its
+    /// own event, and everything in it is re-evaluated whenever something in it changes. Returns how many were new.
     @discardableResult
-    static func apply(_ incoming: [SyncEvent], in ctx: ModelContext) -> Int {
-        let trips = (try? ctx.fetch(FetchDescriptor<Trip>())) ?? []
+    static func apply(_ incoming: [SyncEvent], zoneOwner: String, in ctx: ModelContext) -> Int {
         var taken = 0
-        var touched: [(entity: String, id: String, scope: String)] = []
-        var seen = Set<String>()
-        var known = Set<String>()
+        var scopes = Set<String>()
+        var known: [String: Set<String>] = [:]
         for e in incoming where e.author != deviceID {
-            guard let trip = trips.first(where: { $0.id.uuidString == e.scope }), !trip.sharedWith.isEmpty else { continue }
-            if !seen.contains(e.scope) {
-                seen.insert(e.scope)
-                for old in events(scope: e.scope, in: ctx) { known.insert(old.id) }
-            }
-            if known.contains(e.id) { continue }
-            known.insert(e.id)
+            if known[e.scope] == nil { known[e.scope] = Set(events(scope: e.scope, in: ctx).map(\.id)) }
+            if known[e.scope]!.contains(e.id) { continue }
+            known[e.scope]!.insert(e.id)
             ctx.insert(ExpenseEvent(e))
             taken += 1
-            let counters = defaults.integer(forKey: "eventLamport")
-            defaults.set(max(counters, e.lamport), forKey: "eventLamport")
-            if !touched.contains(where: { $0.id == e.entityID }) { touched.append((e.entity, e.entityID, e.scope)) }
+            defaults.set(max(defaults.integer(forKey: "eventLamport"), e.lamport), forKey: "eventLamport")
+            scopes.insert(e.scope)
         }
         try? ctx.save()
-        for t in touched {
-            let all = events(scope: t.scope, in: ctx).filter { $0.entityID == t.id }
-            guard let win = SyncCore.winner(all), win.author != deviceID,
-                  let trip = trips.first(where: { $0.id.uuidString == t.scope }) else { continue }
-            if t.entity == "trip" { applyTrip(win, to: trip) } else { applyExpense(win, trip: trip, in: ctx) }
-        }
+        for scope in scopes { resolve(scope: scope, zoneOwner: zoneOwner, in: ctx) }
         try? ctx.save()
         return taken
+    }
+
+    private static func resolve(scope: String, zoneOwner: String, in ctx: ModelContext) {
+        let all = events(scope: scope, in: ctx)
+        let tripEvents = all.filter { $0.entity == "trip" }
+        var trip = ((try? ctx.fetch(FetchDescriptor<Trip>())) ?? []).first { $0.id.uuidString == scope }
+        if trip == nil {
+            // First news of a trip shared with us: build it from its own event. Until that event arrives, wait.
+            guard let win = SyncCore.winner(tripEvents), let snap = win.payload.flatMap({ decode(TripSnap.self, from: $0) }),
+                  let uuid = UUID(uuidString: scope) else { return }
+            let t = Trip(name: snap.name, start: snap.startDate, end: snap.endDate)
+            t.id = uuid
+            t.createdAt = snap.createdAt
+            t.cloudRole = "participant"
+            t.cloudZoneOwner = zoneOwner
+            let profiles = (try? ctx.fetch(FetchDescriptor<Profile>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
+            t.profile = profiles.active(defaults.string(forKey: "activeProfile") ?? "")
+            ctx.insert(t)
+            try? ctx.save()
+            trip = t
+            refreshScopes(t.profile)       // our own expenses dated in the trip now belong to it, so they are shared too
+        }
+        guard let trip else { return }
+        if let win = SyncCore.winner(tripEvents), win.author != deviceID { applyTrip(win, to: trip) }
+        for (_, group) in Dictionary(grouping: all.filter { $0.entity == "expense" }, by: \.entityID) {
+            guard let win = SyncCore.winner(group), win.author != deviceID else { continue }
+            applyExpense(win, trip: trip, in: ctx)
+        }
     }
 
     private static func applyTrip(_ ev: SyncEvent, to trip: Trip) {
@@ -258,25 +285,29 @@ extension Notification.Name {
         guard let uuid = UUID(uuidString: ev.entityID) else { return }
         let existing = ((try? ctx.fetch(FetchDescriptor<Expense>(predicate: #Predicate { $0.id == uuid }))) ?? []).first
         if ev.kind == .delete {
-            if let existing, !existing.isMine { ctx.delete(existing) }
+            if let existing { ctx.delete(existing) }
             return
         }
         guard let snap = ev.payload.flatMap({ decode(ExpenseSnap.self, from: $0) }) else { return }
-        if let existing, existing.isMine { return }          // never overwrite our own
         let e = existing ?? Expense(amount: snap.amount, currency: snap.currency, rate: snap.rate, usdAmount: snap.usdAmount,
                                     category: snap.category, note: snap.note, date: snap.date)
         if existing == nil { e.id = uuid; ctx.insert(e) }
         e.amount = snap.amount; e.currency = snap.currency; e.rate = snap.rate; e.usdAmount = snap.usdAmount
         e.category = snap.category; e.note = snap.note; e.date = snap.date; e.spansTrip = snap.spansTrip
-        e.repeatRule = nil; e.seriesID = nil
-        e.authorID = ev.author; e.authorName = ev.authorName
-        e.sharedTripID = trip.id
         e.profile = trip.profile
         e.allocations.forEach(ctx.delete)
         e.allocations = snap.allocations.map {
             let a = Allocation(monthStart: $0.monthStart, usd: $0.usd, date: $0.date)
             a.id = UUID(uuidString: $0.id) ?? UUID()
             return a
+        }
+        if ev.person == personID {
+            // Ours, made on another phone of ours (or before a reinstall): it is simply ours again.
+            e.authorID = nil; e.authorName = nil; e.sharedTripID = nil
+        } else {
+            e.repeatRule = nil; e.seriesID = nil
+            e.authorID = ev.person; e.authorName = ev.authorName
+            e.sharedTripID = trip.id
         }
     }
 

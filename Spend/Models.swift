@@ -86,13 +86,11 @@ import SwiftData
     var expenses: [Expense] = []
     @Relationship(deleteRule: .cascade, inverse: \Budget.trip)
     var budget: Budget?
-    /// Device ids of the friends this trip is shared with, comma-separated. (A stored array can't be added to a store that
-    /// already has trips: the old rows would hold nothing and fail to read, while a plain string gets its default.)
-    var sharedWithRaw: String = ""
-    var sharedWith: [String] {
-        get { sharedWithRaw.split(separator: ",").map(String.init) }
-        set { sharedWithRaw = newValue.joined(separator: ",") }
-    }
+    /// "owner" if this phone's iCloud holds the shared trip, "participant" if it was shared with us, "" if not shared.
+    var cloudRole: String = ""
+    /// For a participant: the iCloud user that owns the shared trip's zone.
+    var cloudZoneOwner: String = ""
+    var isShared: Bool { !cloudRole.isEmpty }
 
     init(name: String, start: Date, end: Date?) {
         self.name = name

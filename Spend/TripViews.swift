@@ -86,6 +86,7 @@ struct TripEditor: View {
                 .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
                 Text("Expenses dated within these days join the trip automatically.")
                     .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                if let trip { TripSharingSection(trip: trip) }
                 if trip != nil {
                     Button("Delete trip", role: .destructive) { confirmDelete = true }.padding(.top, 8)
                 }

@@ -1671,6 +1671,136 @@
           }
         }
       }
+    },
+    "Manage sharing": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Administrar compartido"
+          }
+        }
+      }
+    },
+    "Shared with you": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartido contigo"
+          }
+        }
+      }
+    },
+    "Join": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unirse"
+          }
+        }
+      }
+    },
+    "Friends you invite can add their own expenses to this trip. Yours and theirs stay in sync through iCloud.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los amigos que invites pueden agregar sus propios gastos a este viaje. Los tuyos y los suyos se mantienen sincronizados con iCloud."
+          }
+        }
+      }
+    },
+    "Every expense of yours dated within this trip will be shared with the people you invite, and theirs will show up here.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos tus gastos con fecha dentro de este viaje se compartirán con las personas que invites, y los de ellas aparecerán aquí."
+          }
+        }
+      }
+    },
+    "Join “%@”?": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Unirte a “%@”?"
+          }
+        }
+      }
+    },
+    "Expenses of yours dated within the trip's days will be shared with the people on it, and theirs will show up here.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus gastos con fecha dentro de los días del viaje se compartirán con las personas que están en él, y los de ellas aparecerán aquí."
+          }
+        }
+      }
+    },
+    "Sign in to iCloud in Settings to share trips.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicia sesión en iCloud en Ajustes para compartir viajes."
+          }
+        }
+      }
+    },
+    "iCloud isn't available: %@": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud no está disponible: %@"
+          }
+        }
+      }
+    },
+    "The iCloud account changed. Sign back in to keep syncing.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambió la cuenta de iCloud. Vuelve a iniciar sesión para seguir sincronizando."
+          }
+        }
+      }
+    },
+    "You only have view access to this trip.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo tienes acceso de lectura a este viaje."
+          }
+        }
+      }
+    },
+    "Couldn't join the trip: %@": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo unir al viaje: %@"
+          }
+        }
+      }
+    },
+    "Couldn't share the trip: %@": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo compartir el viaje: %@"
+          }
+        }
+      }
     }
   }
 }

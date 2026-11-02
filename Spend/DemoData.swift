@@ -6,6 +6,35 @@ import SwiftData
 @MainActor enum DemoData {
     private static var done = false
 
+    /// Pretends a friend shared a trip through iCloud: feeds `EventLog.apply` their events, expense events first and the
+    /// trip event last, the way a fetched batch can arrive.
+    static func injectSharedTrip(_ ctx: ModelContext) {
+        let enc = JSONEncoder(); enc.dateEncodingStrategy = .secondsSince1970
+        let trip = UUID().uuidString, friend = "FRIEND-DEVICE", day = { (n: Int) in Calendar.current.date(byAdding: .day, value: n, to: Date()) ?? Date() }
+        func expense(_ note: String, _ usd: Double, _ date: Date) -> (id: String, data: Data?) {
+            let id = UUID().uuidString
+            let snap = ExpenseSnap(id: id, amount: usd, currency: "USD", rate: 1, usdAmount: usd, category: "Food & Drink", note: note,
+                                   date: date, spansTrip: false, allocations: [AllocationSnap(id: UUID().uuidString, monthStart: date.monthStart, usd: usd, date: date)])
+            return (id, try? enc.encode(snap))
+        }
+        func event(_ seq: Int, _ lamport: Int, _ kind: SyncEvent.Kind, _ entity: String, _ id: String, _ payload: Data?) -> SyncEvent {
+            SyncEvent(author: friend, seq: seq, lamport: lamport, scope: trip, kind: kind, entity: entity, entityID: id,
+                      time: Date(), authorName: "Sam", payload: payload, person: "_sam")
+        }
+        let a = expense("Sam ramen", 18, day(0)), b = expense("Sam hostel", 40, day(-1)), c = expense("Sam taxi (deleted)", 9, day(0))
+        let tripSnap = TripSnap(id: trip, name: "Kyoto", startDate: day(-3), endDate: day(3), createdAt: Date())
+        let events = [
+            event(4, 5, .delete, "expense", c.id, nil),
+            event(2, 3, .add, "expense", b.id, b.data),
+            event(3, 4, .add, "expense", c.id, c.data),
+            event(1, 2, .add, "expense", a.id, a.data),
+            event(5, 6, .update, "expense", a.id, a.data),
+            event(0, 1, .update, "trip", trip, try? enc.encode(tripSnap)),
+        ]
+        EventLog.apply(events, zoneOwner: "_sam", in: ctx)
+        EventLog.apply(events, zoneOwner: "_sam", in: ctx)      // delivered twice: nothing may change
+    }
+
     static func seed(_ ctx: ModelContext, fx: CurrencyStore) {
         guard !done else { return }
         done = true

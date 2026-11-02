@@ -56,10 +56,6 @@ struct SettingsView: View {
                 } header: { Text("App icon").foregroundStyle(.white) }
                 .listRowBackground(Theme.card)
                 Section {
-                    NavigationLink { ShareView() } label: { Label("Share with a friend", systemImage: "person.2.wave.2") }
-                } header: { Text("Sharing").foregroundStyle(.white) }
-                .listRowBackground(Theme.card)
-                Section {
                     LabeledContent("Reporting currency", value: "USD")
                     LabeledContent("Exchange rates") {
                         Text(fx.updated.map { $0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Lang.locale)) }

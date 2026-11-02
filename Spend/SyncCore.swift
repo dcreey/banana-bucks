@@ -16,16 +16,18 @@ struct SyncEvent: Codable, Hashable, Identifiable {
     var time: Date
     var authorName: String
     var payload: Data?
+    /// The person (their iCloud user) behind the phone; falls back to the device id before iCloud is known. Decides
+    /// whose expense something is, so a reinstall or a second phone of yours still counts as you.
+    var person: String = ""
 
     var id: String { "\(author)#\(seq)" }
 }
 
-/// Highest event number seen per author.
-typealias VersionVector = [String: Int]
 
 /// The merge rules, kept free of SwiftData so they can be exercised on their own.
 ///
-/// - Version vectors tell two phones which events the other is missing (the same idea Dynamo and Riak use).
+/// - Events are immutable and travel as CloudKit records; CloudKit's change tokens tell each phone what it has not
+///   fetched yet, and storing an event twice is harmless (events are identified by author and sequence number).
 /// - Each entity resolves to its newest event by Lamport clock, ties broken by author id (a last-writer-wins register).
 /// - A delete is an event like any other, so a delete cannot be undone by a late-arriving older edit.
 enum SyncCore {
@@ -36,16 +38,6 @@ enum SyncCore {
     /// The event that decides the entity's current state.
     static func winner(_ events: [SyncEvent]) -> SyncEvent? {
         events.reduce(nil) { best, e in best.map { isNewer(e, than: $0) ? e : $0 } ?? e }
-    }
-
-    static func vector(of events: [SyncEvent]) -> VersionVector {
-        events.reduce(into: [:]) { $0[$1.author] = max($0[$1.author] ?? 0, $1.seq) }
-    }
-
-    /// What `events` holds that a phone with `vector` has not seen, oldest first per author.
-    static func missing(_ events: [SyncEvent], given vector: VersionVector) -> [SyncEvent] {
-        events.filter { $0.seq > (vector[$0.author] ?? 0) }
-            .sorted { $0.author != $1.author ? $0.author < $1.author : $0.seq < $1.seq }
     }
 
     /// The Lamport clock value for a new local event.
@@ -80,15 +72,4 @@ struct TripSnap: Codable, Hashable {
     var startDate: Date
     var endDate: Date?
     var createdAt: Date
-}
-
-// MARK: - Wire protocol
-
-/// Messages two phones exchange over the peer-to-peer session.
-enum SyncMessage: Codable {
-    case hello(deviceID: String, name: String)
-    case offer(TripSnap)
-    case offerReply(tripID: String, accepted: Bool)
-    case vectors([String: VersionVector])      // per shared trip: what I already have
-    case events([SyncEvent])
 }
