@@ -52,6 +52,10 @@ struct SettingsView: View {
                 } header: { Text("Language").foregroundStyle(.white) }
                 .listRowBackground(Theme.card)
                 Section {
+                    AppIconPicker()
+                } header: { Text("App icon").foregroundStyle(.white) }
+                .listRowBackground(Theme.card)
+                Section {
                     LabeledContent("Reporting currency", value: "USD")
                     LabeledContent("Exchange rates") {
                         Text(fx.updated.map { $0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Lang.locale)) }
@@ -125,6 +129,47 @@ struct SettingsView: View {
             .sheet(isPresented: $showNew) { ProfileEditor(profile: nil) }
             .sheet(item: $editing) { ProfileEditor(profile: $0) }
             .sheet(item: $editingTrip) { TripEditor(trip: $0) }
+        }
+    }
+}
+
+/// The home-screen icon colour. Green is the app's own icon; the others are alternate icons.
+private struct AppIconPicker: View {
+    private struct Option: Identifiable {
+        let id: String        // alternate icon name, "" for the default
+        let title: LocalizedStringKey
+        let preview: String
+    }
+    private let options = [
+        Option(id: "", title: "Green", preview: "IconPreviewGreen"),
+        Option(id: "AppIcon-Blue", title: "Blue", preview: "IconPreviewBlue"),
+        Option(id: "AppIcon-Orange", title: "Orange", preview: "IconPreviewOrange"),
+        Option(id: "AppIcon-Gray", title: "Gray", preview: "IconPreviewGray"),
+    ]
+    @State private var current = UIApplication.shared.alternateIconName ?? ""
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ForEach(options) { o in
+                Button { choose(o) } label: {
+                    VStack(spacing: 6) {
+                        Image(o.preview).resizable().scaledToFit()
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(current == o.id ? Theme.accent : Color.white.opacity(0.15), lineWidth: current == o.id ? 3 : 1))
+                        Text(o.title).font(.caption).foregroundStyle(current == o.id ? Theme.accent : .secondary)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func choose(_ o: Option) {
+        guard o.id != current else { return }
+        UIApplication.shared.setAlternateIconName(o.id.isEmpty ? nil : o.id) { error in
+            if error == nil { current = o.id }
         }
     }
 }
