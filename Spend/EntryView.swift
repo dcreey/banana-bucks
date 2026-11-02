@@ -358,6 +358,8 @@ struct EntryView: View {
             }
         }
         applyRepeat(to: e)
+        try? ctx.save()
+        EventLog.recordSaved(e)
         fx.noteUsed(currency)
         if let t = tripForDate { onSaved(t) }
         RepeatEngine.run(ctx)

@@ -105,7 +105,7 @@ struct TripEditor: View {
             }
             .confirmationDialog("Delete this trip?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
-                    if let trip { trip.detachSpreadExpenses(); ctx.delete(trip) }
+                    if let trip { EventLog.deleteTrip(trip, in: ctx) }
                     dismiss()
                     onDelete()
                 }
@@ -122,10 +122,14 @@ struct TripEditor: View {
             trip.name = trimmed
             trip.startDate = Calendar.current.startOfDay(for: start)
             trip.endDate = hasEnd ? Calendar.current.startOfDay(for: end) : nil
+            try? ctx.save()
+            EventLog.tripSaved(trip)
         } else {
             let t = Trip(name: trimmed, start: start, end: hasEnd ? end : nil)
             t.profile = profiles.active(activeID)
             ctx.insert(t)
+            try? ctx.save()
+            EventLog.tripSaved(t)
         }
         dismiss()
     }
@@ -277,10 +281,11 @@ struct BucketExpensesView: View {
         List {
             Section {
                 ForEach(rows) { e in
-                    Button { editing = e } label: { ExpenseRow(expense: e, showTrip: false, showDate: true) }
+                    Button { if e.isMine { editing = e } } label: { ExpenseRow(expense: e, showTrip: false, showDate: true) }
                         .foregroundStyle(.primary)
+                        .deleteDisabled(!e.isMine)
                 }
-                .onDelete { $0.forEach { ctx.delete(rows[$0]) } }
+                .onDelete { $0.forEach { if rows[$0].isMine { EventLog.delete(rows[$0], in: ctx) } } }
                 .listRowBackground(Theme.card)
             } footer: {
                 if rows.contains(where: \.spansTrip) {

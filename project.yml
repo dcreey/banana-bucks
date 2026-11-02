@@ -11,6 +11,10 @@ targets:
     type: application
     platform: iOS
     sources: [Spend]
+    info:
+      path: Spend/Info.plist
+      properties:
+        NSBonjourServices: [_bananabucks._tcp, _bananabucks._udp]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.dcreey.Spend
@@ -23,7 +27,8 @@ targets:
         CODE_SIGN_STYLE: Automatic
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: AppIcon-Blue AppIcon-Orange AppIcon-Gray
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: BananaBucks uses your local network to find a friend's phone nearby and share a trip with them.
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.finance
         MARKETING_VERSION: "1.2"
-        CURRENT_PROJECT_VERSION: "11"
+        CURRENT_PROJECT_VERSION: "12"

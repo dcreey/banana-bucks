@@ -24,6 +24,11 @@ import SwiftData
     /// Ties a repeating expense to the copies generated from it.
     var seriesID: UUID?
     var profile: Profile?
+    /// Device id of the friend who recorded this expense and shared it with us; nil on our own expenses.
+    var authorID: String?
+    var authorName: String?
+    /// For a friend's expense: the shared trip it belongs to. Their dates never decide that, our trips might overlap.
+    var sharedTripID: UUID?
     @Relationship(deleteRule: .cascade, inverse: \Allocation.expense)
     var allocations: [Allocation] = []
 
@@ -39,9 +44,14 @@ import SwiftData
     }
 
     var isSpread: Bool { allocations.count > 1 }
+    /// Recorded on this phone, as opposed to received from a friend (those are read-only here).
+    var isMine: Bool { authorID == nil }
 
     /// The trip this expense counts toward: the one it spans, else the trip its date falls in.
-    var owner: Trip? { spansTrip ? trip : profile?.trips.trip(on: date) }
+    var owner: Trip? {
+        if let sharedTripID { return profile?.trips.first { $0.id == sharedTripID } }
+        return spansTrip ? trip : profile?.trips.trip(on: date)
+    }
 
     /// USD attributable to the days `from...to` of `trip`. A trip-spanning expense is prorated by day; any other
     /// expense counts in full when its date is inside the window.
@@ -63,6 +73,7 @@ import SwiftData
 /// inside the range belongs to the trip; nothing is tagged by hand, and every expense must fall inside some trip.
 /// Deleting a trip keeps its expenses.
 @Model final class Trip {
+    var id: UUID = UUID()
     var name: String
     var createdAt: Date = Date()
     /// Nil only on trips saved before trips had dates; `RootView.bootstrapProfiles` fills them in.
@@ -75,6 +86,13 @@ import SwiftData
     var expenses: [Expense] = []
     @Relationship(deleteRule: .cascade, inverse: \Budget.trip)
     var budget: Budget?
+    /// Device ids of the friends this trip is shared with, comma-separated. (A stored array can't be added to a store that
+    /// already has trips: the old rows would hold nothing and fail to read, while a plain string gets its default.)
+    var sharedWithRaw: String = ""
+    var sharedWith: [String] {
+        get { sharedWithRaw.split(separator: ",").map(String.init) }
+        set { sharedWithRaw = newValue.joined(separator: ",") }
+    }
 
     init(name: String, start: Date, end: Date?) {
         self.name = name
@@ -103,12 +121,20 @@ import SwiftData
     }
 
     /// Call before deleting the trip: expenses spread across it become ordinary expenses dated on its first day.
-    func detachSpreadExpenses() {
+    @MainActor func detachSpreadExpenses() {
         for e in (profile?.expenses ?? []) where e.spansTrip && e.trip?.persistentModelID == persistentModelID {
             e.spansTrip = false
             e.trip = nil
             e.date = start
+            if e.isMine { EventLog.recordSaved(e) }
         }
+    }
+
+    /// Call before deleting the trip: stops sharing it and removes the friends' expenses that were copied into it.
+    /// Our own expenses stay, and the friend keeps their copy of the trip.
+    @MainActor func leaveShare(_ ctx: ModelContext) {
+        EventLog.leave(self)
+        for e in (profile?.expenses ?? []) where e.sharedTripID == id { ctx.delete(e) }
     }
     var total: Double { members.reduce(0) { $0 + $1.usdAmount } }
 }
@@ -121,6 +147,7 @@ extension Collection where Element == Trip {
 /// A trip's spending limit: one overall amount per period (whole trip, each week, or each month), optionally with
 /// separate limits per category. All amounts are USD.
 @Model final class Budget {
+    var id: UUID = UUID()
     var trip: Trip?
     /// "trip", "week" or "month".
     var period: String = "trip"
@@ -156,6 +183,7 @@ extension Collection where Element == Profile {
 
 /// A slice of an expense's USD value assigned to one reporting month.
 @Model final class Allocation {
+    var id: UUID = UUID()
     var monthStart: Date
     var usd: Double
     /// The exact date the user chose for this slice (nil on allocations saved before custom dates existed).
@@ -241,6 +269,7 @@ enum RepeatEngine {
                 copy.profile = src.profile
                 copy.seriesID = src.seriesID
                 copy.allocations.append(Allocation(monthStart: when.monthStart, usd: src.usdAmount, date: when))
+                EventLog.recordSaved(copy)
                 made += 1
             }
         }

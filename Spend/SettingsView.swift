@@ -56,6 +56,10 @@ struct SettingsView: View {
                 } header: { Text("App icon").foregroundStyle(.white) }
                 .listRowBackground(Theme.card)
                 Section {
+                    NavigationLink { ShareView() } label: { Label("Share with a friend", systemImage: "person.2.wave.2") }
+                } header: { Text("Sharing").foregroundStyle(.white) }
+                .listRowBackground(Theme.card)
+                Section {
                     LabeledContent("Reporting currency", value: "USD")
                     LabeledContent("Exchange rates") {
                         Text(fx.updated.map { $0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Lang.locale)) }
@@ -92,7 +96,7 @@ struct SettingsView: View {
                             }
                             .foregroundStyle(.white)
                         }
-                        .onDelete { $0.forEach { trips[$0].detachSpreadExpenses(); ctx.delete(trips[$0]) } }
+                        .onDelete { $0.forEach { EventLog.deleteTrip(trips[$0], in: ctx) } }
                         Text("Swipe to delete a trip. Its expenses are kept.")
                             .font(.footnote).foregroundStyle(.secondary)
                     } header: { Text("Trips").foregroundStyle(.white) }
@@ -113,7 +117,7 @@ struct SettingsView: View {
             .toolbarBackground(.visible, for: .navigationBar)
             .confirmationDialog("Delete every expense?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete all", role: .destructive) {
-                    for e in current?.expenses ?? [] { ctx.delete(e) }
+                    for e in current?.expenses ?? [] { EventLog.delete(e, in: ctx) }
                 }
             }
             .confirmationDialog("Delete profile?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
@@ -121,6 +125,7 @@ struct SettingsView: View {
                 Button("Delete", role: .destructive) {
                     if let p = pendingDelete {
                         if p.id == current?.id { activeID = profiles.first { $0.id != p.id }?.id.uuidString ?? "" }
+                        for e in p.expenses { EventLog.delete(e, in: ctx) }
                         ctx.delete(p)
                     }
                     pendingDelete = nil

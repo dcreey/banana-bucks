@@ -37,9 +37,10 @@ struct ExpensesView: View {
                             .padding(.horizontal, 12).padding(.vertical, 5)
                             .background(Capsule().fill(Theme.card))) {
                                 ForEach(group.items) { e in
-                                    Button { editing = e } label: { ExpenseRow(expense: e) }.foregroundStyle(.primary)
+                                    Button { if e.isMine { editing = e } } label: { ExpenseRow(expense: e) }.foregroundStyle(.primary)
+                                        .deleteDisabled(!e.isMine)
                                 }
-                                .onDelete { idx in idx.forEach { ctx.delete(group.items[$0]) } }
+                                .onDelete { idx in idx.forEach { if group.items[$0].isMine { EventLog.delete(group.items[$0], in: ctx) } } }
                                 .listRowBackground(Theme.card)
                             }
                         }
@@ -48,9 +49,10 @@ struct ExpensesView: View {
                                 .padding(.horizontal, 12).padding(.vertical, 5)
                                 .background(Capsule().fill(Theme.card))) {
                                 ForEach(wholeTrip) { e in
-                                    Button { editing = e } label: { ExpenseRow(expense: e) }.foregroundStyle(.primary)
+                                    Button { if e.isMine { editing = e } } label: { ExpenseRow(expense: e) }.foregroundStyle(.primary)
+                                        .deleteDisabled(!e.isMine)
                                 }
-                                .onDelete { idx in idx.forEach { ctx.delete(wholeTrip[$0]) } }
+                                .onDelete { idx in idx.forEach { if wholeTrip[$0].isMine { EventLog.delete(wholeTrip[$0], in: ctx) } } }
                                 .listRowBackground(Theme.card)
                             }
                         }
@@ -91,6 +93,7 @@ struct ExpenseRow: View {
         var parts: [String] = []
         if showDate && !e.spansTrip { parts.append(e.date.formatted(.dateTime.month(.abbreviated).day().locale(Lang.locale))) }
         if e.currency != "USD" { parts.append(e.amount.formatted(.currency(code: e.currency))) }
+        if let who = e.authorName { parts.append(tr("From %@", who)) }
         if let t = trip { parts.append(t.name) }
         if e.spansTrip { parts.append(tr("Spread across trip")) }
         if e.isSpread { parts.append(tr("Spread over %lld dates", e.allocations.count)) }

@@ -14,7 +14,7 @@ import SwiftData
                 .tint(Theme.accent)
                 .task { await fx.refreshIfStale() }
         }
-        .modelContainer(for: [Expense.self, Allocation.self, Trip.self, Budget.self])
+        .modelContainer(for: [Expense.self, Allocation.self, Trip.self, Budget.self, ExpenseEvent.self])
     }
 }
 
@@ -48,6 +48,16 @@ struct RootView: View {
             if d.bool(forKey: "demoSeed") { DemoData.seed(ctx, fx: fx) }
             activeID = d.string(forKey: "activeProfile") ?? activeID
             tab = d.integer(forKey: "demoTab")
+            if let note = d.string(forKey: "demoOwnExpense") {      // an expense of our own inside the first trip, for sync tests
+                let trips = (try? ctx.fetch(FetchDescriptor<Trip>())) ?? []
+                if let t = trips.first(where: { $0.contains(Date()) }) ?? trips.first {
+                    let e = Expense(amount: 99, currency: "USD", rate: 1, usdAmount: 99, category: "Food & Drink", note: note, date: max(t.start, min(Date(), t.lastDay)))
+                    ctx.insert(e); e.profile = t.profile
+                    e.allocations.append(Allocation(monthStart: e.date.monthStart, usd: 99, date: e.date))
+                    try? ctx.save(); EventLog.recordSaved(e)
+                }
+            }
+            if d.bool(forKey: "autoAccept") { SyncManager.shared.start(name: d.string(forKey: "shareName") ?? "Sam") }
             if d.bool(forKey: "demoAdd") {
                 try? await Task.sleep(nanoseconds: 600_000_000)
                 showDemoAdd = true
@@ -70,6 +80,10 @@ struct RootView: View {
                 t.endDate = Calendar.current.startOfDay(for: dates.max() ?? t.createdAt)
             }
         }
+        EventLog.ensureUniqueIDs(ctx)
+        try? ctx.save()
+        EventLog.backfill(ctx)
+        SyncManager.shared.configure(ctx)
         if !profiles.contains(where: { $0.id.uuidString == activeID }) { activeID = first.id.uuidString }
     }
 }

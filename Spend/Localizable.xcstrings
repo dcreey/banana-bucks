@@ -1391,6 +1391,286 @@
           }
         }
       }
+    },
+    "Sharing": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir"
+          }
+        }
+      }
+    },
+    "Share with a friend": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir con un amigo"
+          }
+        }
+      }
+    },
+    "Your name": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu nombre"
+          }
+        }
+      }
+    },
+    "Your friend sees this next to the expenses you share. Both of you open this screen to find each other.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu amigo ve esto junto a los gastos que compartes. Los dos abren esta pantalla para encontrarse."
+          }
+        }
+      }
+    },
+    "Nearby": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerca"
+          }
+        }
+      }
+    },
+    "Looking for people nearby…": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscando personas cercanas…"
+          }
+        }
+      }
+    },
+    "Connected": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectado"
+          }
+        }
+      }
+    },
+    "Connect": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectar"
+          }
+        }
+      }
+    },
+    "Decline": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechazar"
+          }
+        }
+      }
+    },
+    "Accept": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aceptar"
+          }
+        }
+      }
+    },
+    "Share": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir"
+          }
+        }
+      }
+    },
+    "Shared": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartido"
+          }
+        }
+      }
+    },
+    "Waiting…": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperando…"
+          }
+        }
+      }
+    },
+    "Create a trip first.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primero crea un viaje."
+          }
+        }
+      }
+    },
+    "Share a trip with %@": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir un viaje con %@"
+          }
+        }
+      }
+    },
+    "Expenses dated within a shared trip are shared too. Your friend's show up here marked with their name and can't be edited.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los gastos con fecha dentro de un viaje compartido también se comparten. Los de tu amigo aparecen aquí con su nombre y no se pueden editar."
+          }
+        }
+      }
+    },
+    "%@ wants to connect": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ quiere conectarse"
+          }
+        }
+      }
+    },
+    "%@ wants to share a trip": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ quiere compartir un viaje"
+          }
+        }
+      }
+    },
+    "“%@”, %@. Expenses dated in those days on this phone will be shared too.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”, %@. Los gastos de este teléfono con fecha en esos días también se compartirán."
+          }
+        }
+      }
+    },
+    "Share “%@”?": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Compartir “%@”?"
+          }
+        }
+      }
+    },
+    "Every expense of yours dated within this trip will be shared with your friend, and theirs will show up here.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos tus gastos con fecha dentro de este viaje se compartirán con tu amigo, y los de él aparecerán aquí."
+          }
+        }
+      }
+    },
+    "From %@": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De %@"
+          }
+        }
+      }
+    },
+    "Waiting for %@…": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperando a %@…"
+          }
+        }
+      }
+    },
+    "Connected to %@": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectado con %@"
+          }
+        }
+      }
+    },
+    "Sharing %@ with %@": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartiendo %@ con %@"
+          }
+        }
+      }
+    },
+    "Received %lld changes from %@": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se recibieron %lld cambios de %@"
+          }
+        }
+      }
+    },
+    "Can't be found nearby: %@": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede encontrar cerca: %@"
+          }
+        }
+      }
+    },
+    "Can't look for people nearby: %@": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede buscar personas cercanas: %@"
+          }
+        }
+      }
     }
   }
 }
