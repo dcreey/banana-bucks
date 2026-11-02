@@ -1,0 +1,24 @@
+DEFINE SCHEMA
+
+RECORD TYPE Event (
+    "___createTime" TIMESTAMP,
+    "___createdBy"  REFERENCE,
+    "___etag"       STRING,
+    "___modTime"    TIMESTAMP,
+    "___modifiedBy" REFERENCE,
+    "___recordID"   REFERENCE,
+    author     STRING,
+    authorName STRING,
+    entity     STRING,
+    entityID   STRING,
+    kind       STRING,
+    lamport    INT64,
+    payload    BYTES,
+    person     STRING,
+    scope      STRING,
+    seq        INT64,
+    time       TIMESTAMP,
+    GRANT WRITE TO "_creator",
+    GRANT CREATE TO "_icloud",
+    GRANT READ TO "_world"
+);
