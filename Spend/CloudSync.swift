@@ -253,7 +253,8 @@ import UIKit
             // Build the records on the main actor, where the database lives, before handing them to the batch.
             let ids: [CKRecord.ID] = pending.compactMap { if case .saveRecord(let id) = $0 { id } else { nil } }
             let records: [CKRecord.ID: CKRecord] = await MainActor.run {
-                Dictionary(uniqueKeysWithValues: ids.compactMap { id in owner.record(for: id).map { (id, $0) } })
+                // The same event can be queued more than once; a plain dictionary literal would crash on that.
+                Dictionary(ids.compactMap { id in owner.record(for: id).map { (id, $0) } }, uniquingKeysWith: { first, _ in first })
             }
             let sendable = pending.filter { if case .saveRecord(let id) = $0 { records[id] != nil } else { true } }
             // Queued events with no local copy can never be sent; forget them.

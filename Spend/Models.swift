@@ -128,6 +128,18 @@ import SwiftData
         }
     }
 
+    /// What to tell the user before deleting this trip and its expenses.
+    var deleteWarning: String {
+        let all = members
+        let mine = all.filter(\.isMine).count, others = all.count - mine
+        var parts = [mine == 0 ? tr("This deletes the trip.")
+                     : mine == 1 ? tr("This deletes the trip and its 1 expense.") : tr("This deletes the trip and its %lld expenses.", mine)]
+        if others > 0 { parts.append(tr("%lld expenses from friends are removed from this phone too.", others)) }
+        if isShared { parts.append(tr("Your friends keep their own copies; nothing is deleted from their phones.")) }
+        parts.append(tr("This can't be undone."))
+        return parts.joined(separator: " ")
+    }
+
     /// Call before deleting the trip: stops sharing it and removes the friends' expenses that were copied into it.
     /// Our own expenses stay, and the friend keeps their copy of the trip.
     @MainActor func leaveShare(_ ctx: ModelContext) {

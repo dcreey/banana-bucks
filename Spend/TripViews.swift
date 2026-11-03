@@ -32,6 +32,7 @@ struct TripPicker: View {
                         HStack(spacing: 6) {
                             if t.isActive { Circle().fill(on ? Theme.deepGreen : Theme.yellow).frame(width: 7, height: 7) }
                             Text(t.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            if t.isShared { Image(systemName: "person.2.fill").font(.caption2) }
                         }
                         .padding(.horizontal, 14).padding(.vertical, 9)
                         .background(Capsule().fill(on ? Theme.yellow : Theme.card))
@@ -104,13 +105,13 @@ struct TripEditor: View {
                     .padding(.horizontal, 16).padding(.vertical, 8)
                     .background(.bar)
             }
-            .confirmationDialog("Delete this trip?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            .confirmationDialog("Delete this trip and its expenses?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
                     if let trip { EventLog.deleteTrip(trip, in: ctx) }
                     dismiss()
                     onDelete()
                 }
-            } message: { Text("Its expenses are kept.") }
+            } message: { Text(trip?.deleteWarning ?? "") }
             .onAppear {
                 guard let trip else { return }
                 name = trip.name; start = trip.start; hasEnd = !trip.isOngoing; end = trip.end ?? trip.start

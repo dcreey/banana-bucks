@@ -35,6 +35,16 @@ import SwiftData
         EventLog.apply(events, zoneOwner: "_sam", in: ctx)      // delivered twice: nothing may change
     }
 
+    /// Deletes one of our own expenses the way the list does, for crash testing.
+    static func deleteOwn(_ ctx: ModelContext, note: String) {
+        let all = (try? ctx.fetch(FetchDescriptor<Expense>())) ?? []
+        if let e = all.first(where: { $0.isMine && $0.note.hasPrefix(note) }) { EventLog.delete(e, in: ctx) }
+    }
+
+    static func deleteTrip(_ ctx: ModelContext, name: String) {
+        if let t = ((try? ctx.fetch(FetchDescriptor<Trip>())) ?? []).first(where: { $0.name == name }) { EventLog.deleteTrip(t, in: ctx) }
+    }
+
     static func seed(_ ctx: ModelContext, fx: CurrencyStore) {
         guard !done else { return }
         done = true

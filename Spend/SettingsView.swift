@@ -5,6 +5,8 @@ struct SettingsView: View {
     @Environment(\.modelContext) private var ctx
     @Environment(CurrencyStore.self) private var fx
     @State private var confirmDelete = false
+    @State private var pendingTripDelete: Trip?
+    @AppStorage("shareName") private var shareName = ""
     @AppStorage("language") private var language = AppLanguage.es.rawValue
     @Query(sort: \Trip.createdAt, order: .reverse) private var allTrips: [Trip]
     @Query(sort: \Profile.createdAt) private var profiles: [Profile]
@@ -75,6 +77,12 @@ struct SettingsView: View {
                     .disabled(fx.isRefreshing)
                 } header: { Text("Currency").foregroundStyle(.white) }
                 .listRowBackground(Theme.card)
+                Section {
+                    TextField(current?.name ?? tr("Your name"), text: $shareName)
+                    Text("Friends you share a trip with see this name next to your expenses.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } header: { Text("Your name").foregroundStyle(.white) }
+                .listRowBackground(Theme.card)
                 if !trips.isEmpty {
                     Section {
                         ForEach(trips) { t in
@@ -86,14 +94,17 @@ struct SettingsView: View {
                                         Spacer()
                                         Text(n == 1 ? tr("1 expense") : tr("%lld expenses", n)).foregroundStyle(.secondary)
                                     }
+                                    if let label = EventLog.sharingLabel(t) {
+                                        Label(label, systemImage: "person.2.fill").font(.caption).foregroundStyle(Theme.accent)
+                                    }
                                     Text("\(t.start.formatted(.dateTime.month(.abbreviated).day().year().locale(Lang.locale))) – \(t.end.map { $0.formatted(.dateTime.month(.abbreviated).day().year().locale(Lang.locale)) } ?? tr("Ongoing"))")
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                             .foregroundStyle(.white)
                         }
-                        .onDelete { $0.forEach { EventLog.deleteTrip(trips[$0], in: ctx) } }
-                        Text("Swipe to delete a trip. Its expenses are kept.")
+                        .onDelete { pendingTripDelete = $0.first.map { trips[$0] } }
+                        Text("Swipe to delete a trip and all of its expenses.")
                             .font(.footnote).foregroundStyle(.secondary)
                     } header: { Text("Trips").foregroundStyle(.white) }
                     .listRowBackground(Theme.card)
@@ -111,6 +122,14 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Theme.deepGreen.opacity(0.92), for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
+            .confirmationDialog("Delete this trip and its expenses?",
+                                isPresented: Binding(get: { pendingTripDelete != nil }, set: { if !$0 { pendingTripDelete = nil } }),
+                                titleVisibility: .visible) {
+                Button("Delete", role: .destructive) {
+                    if let t = pendingTripDelete { EventLog.deleteTrip(t, in: ctx) }
+                    pendingTripDelete = nil
+                }
+            } message: { Text(pendingTripDelete?.deleteWarning ?? "") }
             .confirmationDialog("Delete every expense?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete all", role: .destructive) {
                     for e in current?.expenses ?? [] { EventLog.delete(e, in: ctx) }

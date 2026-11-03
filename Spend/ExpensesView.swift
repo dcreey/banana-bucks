@@ -93,7 +93,6 @@ struct ExpenseRow: View {
         var parts: [String] = []
         if showDate && !e.spansTrip { parts.append(e.date.formatted(.dateTime.month(.abbreviated).day().locale(Lang.locale))) }
         if e.currency != "USD" { parts.append(e.amount.formatted(.currency(code: e.currency))) }
-        if let who = e.authorName { parts.append(tr("From %@", who)) }
         if let t = trip { parts.append(t.name) }
         if e.spansTrip { parts.append(tr("Spread across trip")) }
         if e.isSpread { parts.append(tr("Spread over %lld dates", e.allocations.count)) }
@@ -101,7 +100,21 @@ struct ExpenseRow: View {
             Image(systemName: c.symbol).foregroundStyle(c.color).frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
                 Text(e.note.isEmpty ? c.title : e.note)
-                if !parts.isEmpty { Text(parts.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary) }
+                if e.authorID != nil || !parts.isEmpty {
+                    HStack(spacing: 6) {
+                        if e.authorID != nil {
+                            HStack(spacing: 3) {
+                                Image(systemName: "person.fill")
+                                Text((e.authorName ?? "").isEmpty ? tr("Someone") : e.authorName!).lineLimit(1)
+                            }
+                            .font(.caption2.weight(.semibold)).fixedSize()
+                            .padding(.horizontal, 7).padding(.vertical, 2)
+                                .background(Capsule().fill(Theme.accent.opacity(0.9)))
+                                .foregroundStyle(Theme.deepGreen)
+                        }
+                        if !parts.isEmpty { Text(parts.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary) }
+                    }
+                }
             }
             Spacer()
             Text(usd(e.usdAmount)).monospacedDigit()

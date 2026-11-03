@@ -48,11 +48,13 @@ struct TripSharingSection: View {
     @State private var busy = false
     @State private var confirm = false
     @State private var coordinator: AnyObject?
+    @AppStorage("shareName") private var shareName = ""
+    @State private var nameDraft = ""
     private var cloud: CloudSync { CloudSync.shared }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button { trip.isShared ? present() : (confirm = true) } label: {
+            Button { if trip.isShared { present() } else { nameDraft = EventLog.displayName(in: trip.modelContext); confirm = true } } label: {
                 HStack {
                     Label(trip.isShared ? "Manage sharing" : "Share with a friend", systemImage: "person.2.fill")
                     Spacer()
@@ -71,12 +73,18 @@ struct TripSharingSection: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
-        .confirmationDialog(tr("Share “%@”?", trip.name), isPresented: $confirm, titleVisibility: .visible) {
-            Button("Share") { present() }
+        .alert(tr("Share “%@”?", trip.name), isPresented: $confirm) {
+            TextField("Your name", text: $nameDraft)
+            Button("Share") { saveName(); present() }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Every expense of yours dated within this trip will be shared with the people you invite, and theirs will show up here.")
         }
+    }
+
+    private func saveName() {
+        let n = nameDraft.trimmingCharacters(in: .whitespaces)
+        if !n.isEmpty { shareName = n }
     }
 
     private func present() {

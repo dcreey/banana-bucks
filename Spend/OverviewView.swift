@@ -95,6 +95,9 @@ struct TripSummary: View {
                     .background(Capsule().fill(trip.isActive ? Theme.yellow : Color.white.opacity(0.15)))
                     .foregroundStyle(trip.isActive ? Theme.deepGreen : Color.white)
             }
+            if let label = EventLog.sharingLabel(trip) {
+                Label(label, systemImage: "person.2.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+            }
             Text("\(tripRange(trip)) · \(trip.dayCount == 1 ? tr("1 day") : tr("%lld days", trip.dayCount)) · \(count == 1 ? tr("1 expense") : tr("%lld expenses", count))")
                 .font(.footnote).foregroundStyle(.secondary)
         }

@@ -34,6 +34,8 @@ struct RootView: View {
     @State private var tab = 0
     @AppStorage("activeProfile") private var activeID = ""
     @State private var showDemoAdd = false
+    @AppStorage("shareName") private var shareName = ""
+    @State private var inviteName = ""
 
     var body: some View {
         TabView(selection: $tab) {
@@ -43,7 +45,8 @@ struct RootView: View {
             SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }.tag(3)
         }
         .simultaneousGesture(DragGesture(minimumDistance: 40).onEnded { v in
-            guard abs(v.translation.width) > abs(v.translation.height) * 2 else { return }
+            // The expense list has its own swipe (delete), so swiping between pages is off there.
+            guard tab != 1, abs(v.translation.width) > abs(v.translation.height) * 2 else { return }
             let next = tab + (v.translation.width < 0 ? 1 : -1)
             if (0...3).contains(next) { withAnimation { tab = next } }
         })
@@ -51,9 +54,17 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { RepeatEngine.run(ctx); Task { await CloudSync.shared.syncNow() } }
         }
+        .onChange(of: CloudSync.shared.pendingInvite == nil) { _, none in
+            if !none { inviteName = EventLog.displayName(in: ctx) }
+        }
         .alert(tr("Join “%@”?", CloudSync.shared.pendingInvite?.share[CKShare.SystemFieldKey.title] as? String ?? ""),
                isPresented: Binding(get: { CloudSync.shared.pendingInvite != nil }, set: { if !$0 { CloudSync.shared.answerInvite(false) } })) {
-            Button("Join") { CloudSync.shared.answerInvite(true) }
+            TextField("Your name", text: $inviteName)
+            Button("Join") {
+                let n = inviteName.trimmingCharacters(in: .whitespaces)
+                if !n.isEmpty { shareName = n }
+                CloudSync.shared.answerInvite(true)
+            }
             Button("Cancel", role: .cancel) { CloudSync.shared.answerInvite(false) }
         } message: {
             Text("Expenses of yours dated within the trip's days will be shared with the people on it, and theirs will show up here.")
@@ -66,6 +77,8 @@ struct RootView: View {
             if d.bool(forKey: "demoSeed") { DemoData.seed(ctx, fx: fx) }
             activeID = d.string(forKey: "activeProfile") ?? activeID
             tab = d.integer(forKey: "demoTab")
+            if let n = d.string(forKey: "demoDeleteTrip") { DemoData.deleteTrip(ctx, name: n) }
+            if let n = d.string(forKey: "demoDeleteOwn") { DemoData.deleteOwn(ctx, note: n) }
             if d.bool(forKey: "demoInjectShare") { DemoData.injectSharedTrip(ctx) }
             if d.bool(forKey: "demoAdd") {
                 try? await Task.sleep(nanoseconds: 600_000_000)

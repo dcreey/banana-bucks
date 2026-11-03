@@ -62,10 +62,36 @@ extension Notification.Name {
         set { defaults.set(newValue, forKey: "personID") }
     }
 
-    /// What friends see next to our expenses.
-    static var displayName: String {
-        get { defaults.string(forKey: "shareName") ?? "" }
-        set { defaults.set(newValue, forKey: "shareName") }
+    /// What friends see next to our expenses: the name set under Settings, else the active profile's name.
+    static func displayName(in ctx: ModelContext? = nil) -> String {
+        let set = defaults.string(forKey: "shareName")?.trimmingCharacters(in: .whitespaces) ?? ""
+        if !set.isEmpty { return set }
+        let profiles = ((try? ctx?.fetch(FetchDescriptor<Profile>(sortBy: [SortDescriptor(\.createdAt)]))) ?? nil) ?? []
+        return profiles.active(defaults.string(forKey: "activeProfile") ?? "")?.name ?? ""
+    }
+
+    /// The other people who have taken part in a shared trip, by the names they gave.
+    static func people(in trip: Trip) -> [String] {
+        guard let ctx = trip.modelContext else { return [] }
+        var latest: [String: SyncEvent] = [:]
+        for e in events(scope: trip.id.uuidString, in: ctx) where e.person != personID && e.author != deviceID {
+            if latest[e.person].map({ SyncCore.isNewer(e, than: $0) }) ?? true { latest[e.person] = e }
+        }
+        return latest.values.map { $0.authorName.isEmpty ? tr("Someone") : $0.authorName }.sorted()
+    }
+
+    /// "Shared with Sam" / "Shared by Sam", or nil when the trip is private.
+    static func sharingLabel(_ trip: Trip) -> String? {
+        guard trip.isShared else { return nil }
+        let names = people(in: trip)
+        if trip.cloudRole == "participant" {
+            let owner = trip.modelContext.flatMap { ctx in
+                events(scope: trip.id.uuidString, in: ctx).filter { $0.entity == "trip" && $0.person != personID }
+                    .min { $0.lamport < $1.lamport }?.authorName
+            } ?? ""
+            return owner.isEmpty ? tr("Shared with you") : tr("Shared by %@", owner)
+        }
+        return names.isEmpty ? tr("Shared") : tr("Shared with %@", names.joined(separator: ", "))
     }
 
     private static func nextCounters(seen: Int = 0) -> (seq: Int, lamport: Int) {
@@ -123,7 +149,7 @@ extension Notification.Name {
                              payload: Data?, time: Date = Date(), quiet: Bool = false) -> ExpenseEvent {
         let c = nextCounters()
         let ev = ExpenseEvent(author: deviceID, seq: c.seq, lamport: c.lamport, scope: scope, kind: kind, entity: entity,
-                              entityID: entityID, time: time, authorName: displayName, payload: payload, person: personID)
+                              entityID: entityID, time: time, authorName: displayName(in: ctx), payload: payload, person: personID)
         ctx.insert(ev)
         guard !quiet else { return ev }
         try? ctx.save()
@@ -204,12 +230,14 @@ extension Notification.Name {
         }
     }
 
-    /// Deletes a trip the way the app always has (its expenses stay), leaving any share without telling friends to
-    /// drop our expenses, and re-filing expenses that now belong to a different trip.
+    /// Deletes a trip together with every expense that belongs to it. A shared trip is left first, so friends are not
+    /// told to drop anything: their phones keep their own copies. Our expenses are deleted on this phone, with a local
+    /// record of it; friends' expenses are copies and just go. Expenses that belong to an overlapping trip stay.
     static func deleteTrip(_ t: Trip, in ctx: ModelContext) {
         let profile = t.profile
-        t.leaveShare(ctx)
-        t.detachSpreadExpenses()
+        let members = t.members
+        t.leaveShare(ctx)                       // unshares, and removes the friends' copies
+        for e in members where !e.isDeleted && e.isMine { delete(e, in: ctx) }
         ctx.delete(t)
         try? ctx.save()
         refreshScopes(profile)

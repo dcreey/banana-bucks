@@ -452,16 +452,6 @@
         }
       }
     },
-    "Swipe to delete a trip. Its expenses are kept.": {
-      "localizations": {
-        "es-MX": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desliza para borrar un viaje. Sus gastos se conservan."
-          }
-        }
-      }
-    },
     "Delete all expenses": {
       "localizations": {
         "es-MX": {
@@ -838,16 +828,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "¿Borrar este viaje?"
-          }
-        }
-      }
-    },
-    "Its expenses are kept.": {
-      "localizations": {
-        "es-MX": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se conservan sus gastos."
           }
         }
       }
@@ -1798,6 +1778,126 @@
           "stringUnit": {
             "state": "translated",
             "value": "No se pudo compartir el viaje: %@"
+          }
+        }
+      }
+    },
+    "Delete this trip and its expenses?": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar este viaje y sus gastos?"
+          }
+        }
+      }
+    },
+    "Swipe to delete a trip and all of its expenses.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desliza para eliminar un viaje y todos sus gastos."
+          }
+        }
+      }
+    },
+    "This deletes the trip and its 1 expense.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto elimina el viaje y su gasto."
+          }
+        }
+      }
+    },
+    "This deletes the trip and its %lld expenses.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto elimina el viaje y sus %lld gastos."
+          }
+        }
+      }
+    },
+    "%lld expenses from friends are removed from this phone too.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los %lld gastos de tus amigos también se quitan de este teléfono."
+          }
+        }
+      }
+    },
+    "Your friends keep their own copies; nothing is deleted from their phones.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus amigos conservan sus propias copias; no se elimina nada de sus teléfonos."
+          }
+        }
+      }
+    },
+    "This can't be undone.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto no se puede deshacer."
+          }
+        }
+      }
+    },
+    "This deletes the trip.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto elimina el viaje."
+          }
+        }
+      }
+    },
+    "Someone": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alguien"
+          }
+        }
+      }
+    },
+    "Shared by %@": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartido por %@"
+          }
+        }
+      }
+    },
+    "Shared with %@": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartido con %@"
+          }
+        }
+      }
+    },
+    "Friends you share a trip with see this name next to your expenses.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los amigos con quienes compartes un viaje ven este nombre junto a tus gastos."
           }
         }
       }
