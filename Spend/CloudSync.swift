@@ -57,12 +57,19 @@ import UIKit
             }
         }
         queueUnsentEvents()
+        announceName()
         await refreshNames()
+    }
+
+    private func announceName() {
+        guard let ctx else { return }
+        EventLog.announceNameIfChanged((try? ctx.fetch(FetchDescriptor<Profile>())) ?? [])
     }
 
     /// Fetch and send right now, for the "Sync now" button and when the app comes forward.
     func syncNow() async {
         guard started else { return }
+        announceName()
         for engine in [privateEngine, sharedEngine].compactMap({ $0 }) {
             try? await engine.engine.fetchChanges()
             try? await engine.engine.sendChanges()

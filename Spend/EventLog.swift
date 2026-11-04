@@ -207,6 +207,18 @@ extension Notification.Name {
         refreshScopes(t.profile)
     }
 
+    /// When the name we go by changes (or is set for the first time), re-sends our expenses in shared trips so friends
+    /// see it on everything we have already shared, not only on what we add from now on.
+    static func announceNameIfChanged(_ profiles: [Profile]) {
+        let name = displayName(in: profiles.first?.modelContext)
+        guard !name.isEmpty, defaults.string(forKey: "announcedName") != name else { return }
+        defaults.set(name, forKey: "announcedName")
+        for p in profiles { for e in p.expenses where e.isMine && !e.isDeleted && scope(of: e) != nil { 
+            guard let ctx = e.modelContext else { continue }
+            emit(ctx, scope: scope(of: e), kind: .update, entity: "expense", entityID: e.id.uuidString, payload: encode(snapshot(e)))
+        } }
+    }
+
     /// Emits the add/delete events for expenses whose shared trip changed.
     static func refreshScopes(_ profile: Profile?) {
         guard let profile else { return }
@@ -272,6 +284,7 @@ extension Notification.Name {
         var taken = 0
         var scopes = Set<String>()
         var known: [String: Set<String>] = [:]
+        var namedAt: [String: Int] = [:]
         for e in incoming where e.author != deviceID {
             if known[e.scope] == nil { known[e.scope] = Set(events(scope: e.scope, in: ctx).map(\.id)) }
             if known[e.scope]!.contains(e.id) { continue }
@@ -280,6 +293,11 @@ extension Notification.Name {
             taken += 1
             defaults.set(max(defaults.integer(forKey: "eventLamport"), e.lamport), forKey: "eventLamport")
             scopes.insert(e.scope)
+            // A name a person typed beats anything iCloud told us; the newest one wins.
+            if !e.authorName.isEmpty, e.person != personID, namedAt[e.person, default: -1] < e.lamport {
+                namedAt[e.person] = e.lamport
+                var names = personNames; names[e.person] = e.authorName; personNames = names
+            }
         }
         try? ctx.save()
         for scope in scopes { resolve(scope: scope, zoneOwner: zoneOwner, in: ctx) }

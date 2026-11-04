@@ -23,7 +23,12 @@ import SwiftData
         }
         let a = expense("Sam ramen", 18, day(0)), b = expense("Sam hostel", 40, day(-1)), c = expense("Sam taxi (deleted)", 9, day(0))
         let tripSnap = TripSnap(id: trip, name: "Kyoto", startDate: day(-3), endDate: day(3), createdAt: Date())
-        let events = [
+        var late: [SyncEvent] = []
+        if UserDefaults.standard.bool(forKey: "demoLateName") {      // one later event that carries the name
+            late = [SyncEvent(author: friend, seq: 6, lamport: 7, scope: trip, kind: .update, entity: "expense", entityID: a.id,
+                              time: Date(), authorName: "Sam Late", payload: a.data, person: "_sam")]
+        }
+        let events = late + [
             event(4, 5, .delete, "expense", c.id, nil),
             event(2, 3, .add, "expense", b.id, b.data),
             event(3, 4, .add, "expense", c.id, c.data),
