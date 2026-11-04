@@ -70,6 +70,18 @@ extension Notification.Name {
         return profiles.active(defaults.string(forKey: "activeProfile") ?? "")?.name ?? ""
     }
 
+    /// Names iCloud gave us for the people on shared trips, by person id. Filled in by `CloudSync.refreshNames`.
+    static var personNames: [String: String] {
+        get { (defaults.string(forKey: "personNames")?.data(using: .utf8)).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:] }
+        set { defaults.set((try? JSONEncoder().encode(newValue)).flatMap { String(data: $0, encoding: .utf8) }, forKey: "personNames") }
+    }
+
+    /// What to call someone: the name they typed, else the name iCloud has for them, else "Someone".
+    static func name(for person: String, stored: String?) -> String {
+        if let stored, !stored.isEmpty { return stored }
+        return personNames[person] ?? tr("Someone")
+    }
+
     /// The other people who have taken part in a shared trip, by the names they gave.
     static func people(in trip: Trip) -> [String] {
         guard let ctx = trip.modelContext else { return [] }
@@ -77,7 +89,7 @@ extension Notification.Name {
         for e in events(scope: trip.id.uuidString, in: ctx) where e.person != personID && e.author != deviceID {
             if latest[e.person].map({ SyncCore.isNewer(e, than: $0) }) ?? true { latest[e.person] = e }
         }
-        return latest.values.map { $0.authorName.isEmpty ? tr("Someone") : $0.authorName }.sorted()
+        return latest.values.map { name(for: $0.person, stored: $0.authorName) }.sorted()
     }
 
     /// "Shared with Sam" / "Shared by Sam", or nil when the trip is private.
@@ -85,11 +97,12 @@ extension Notification.Name {
         guard trip.isShared else { return nil }
         let names = people(in: trip)
         if trip.cloudRole == "participant" {
-            let owner = trip.modelContext.flatMap { ctx in
+            let typed = trip.modelContext.flatMap { ctx in
                 events(scope: trip.id.uuidString, in: ctx).filter { $0.entity == "trip" && $0.person != personID }
                     .min { $0.lamport < $1.lamport }?.authorName
-            } ?? ""
-            return owner.isEmpty ? tr("Shared with you") : tr("Shared by %@", owner)
+            }
+            let owner = name(for: trip.cloudZoneOwner, stored: typed)
+            return owner == tr("Someone") ? tr("Shared with you") : tr("Shared by %@", owner)
         }
         return names.isEmpty ? tr("Shared") : tr("Shared with %@", names.joined(separator: ", "))
     }

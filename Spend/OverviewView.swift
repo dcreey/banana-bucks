@@ -71,6 +71,7 @@ struct OverviewView: View {
 /// The selected trip front and centre: name, dates, total, category breakdown and its expenses.
 struct TripSummary: View {
     let trip: Trip
+    @AppStorage("personNames") private var namesJSON = ""
 
     private var status: String { trip.isActive ? tr("Active") : trip.isUpcoming ? tr("Upcoming") : tr("Past") }
 

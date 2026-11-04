@@ -19,7 +19,7 @@ import SwiftData
         }
         func event(_ seq: Int, _ lamport: Int, _ kind: SyncEvent.Kind, _ entity: String, _ id: String, _ payload: Data?) -> SyncEvent {
             SyncEvent(author: friend, seq: seq, lamport: lamport, scope: trip, kind: kind, entity: entity, entityID: id,
-                      time: Date(), authorName: "Sam", payload: payload, person: "_sam")
+                      time: Date(), authorName: UserDefaults.standard.bool(forKey: "demoNoName") ? "" : "Sam", payload: payload, person: "_sam")
         }
         let a = expense("Sam ramen", 18, day(0)), b = expense("Sam hostel", 40, day(-1)), c = expense("Sam taxi (deleted)", 9, day(0))
         let tripSnap = TripSnap(id: trip, name: "Kyoto", startDate: day(-3), endDate: day(3), createdAt: Date())
@@ -33,6 +33,7 @@ import SwiftData
         ]
         EventLog.apply(events, zoneOwner: "_sam", in: ctx)
         EventLog.apply(events, zoneOwner: "_sam", in: ctx)      // delivered twice: nothing may change
+        if UserDefaults.standard.bool(forKey: "demoICloudName") { EventLog.personNames = ["_sam": "Sam Rivera"] }
     }
 
     /// Deletes one of our own expenses the way the list does, for crash testing.

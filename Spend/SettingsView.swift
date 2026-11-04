@@ -7,6 +7,7 @@ struct SettingsView: View {
     @State private var confirmDelete = false
     @State private var pendingTripDelete: Trip?
     @AppStorage("shareName") private var shareName = ""
+    @AppStorage("personNames") private var namesJSON = ""
     @AppStorage("language") private var language = AppLanguage.es.rawValue
     @Query(sort: \Trip.createdAt, order: .reverse) private var allTrips: [Trip]
     @Query(sort: \Profile.createdAt) private var profiles: [Profile]

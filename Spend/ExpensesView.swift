@@ -85,6 +85,7 @@ struct ExpenseRow: View {
     let expense: Expense
     var showTrip = true
     var showDate = false
+    @AppStorage("personNames") private var namesJSON = ""     // redraws the row when a name is learned
 
     private var trip: Trip? { showTrip ? expense.owner : nil }
 
@@ -105,7 +106,7 @@ struct ExpenseRow: View {
                         if e.authorID != nil {
                             HStack(spacing: 3) {
                                 Image(systemName: "person.fill")
-                                Text((e.authorName ?? "").isEmpty ? tr("Someone") : e.authorName!).lineLimit(1)
+                                Text(EventLog.name(for: e.authorID ?? "", stored: e.authorName)).lineLimit(1)
                             }
                             .font(.caption2.weight(.semibold)).fixedSize()
                             .padding(.horizontal, 7).padding(.vertical, 2)

@@ -57,6 +57,7 @@ import UIKit
             }
         }
         queueUnsentEvents()
+        await refreshNames()
     }
 
     /// Fetch and send right now, for the "Sync now" button and when the app comes forward.
@@ -66,6 +67,7 @@ import UIKit
             try? await engine.engine.fetchChanges()
             try? await engine.engine.sendChanges()
         }
+        await refreshNames()
     }
 
     // MARK: Zones
@@ -124,7 +126,7 @@ import UIKit
     fileprivate func received(_ events: [SyncEvent], zoneOwner: String) {
         guard let ctx else { return }
         let n = EventLog.apply(events, zoneOwner: zoneOwner, in: ctx)
-        if n > 0 { status = "" }
+        if n > 0 { status = ""; Task { await refreshNames() } }
     }
 
     /// A zone went away: the owner stopped sharing, or removed us. Everything stays on this phone, no longer shared.
@@ -133,6 +135,36 @@ import UIKit
         t.cloudRole = ""
         t.cloudZoneOwner = ""
         try? ctx?.save()
+    }
+
+    // MARK: Names
+
+    /// Learns the iCloud names of the people on our shared trips from the shares themselves.
+    func refreshNames() async {
+        guard started, let ctx else { return }
+        let c = container
+        var names = EventLog.personNames
+        for t in ((try? ctx.fetch(FetchDescriptor<Trip>())) ?? []) where t.isShared {
+            let db = t.cloudRole == "participant" ? c.sharedCloudDatabase : c.privateCloudDatabase
+            let id = CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: zoneID(for: t))
+            guard let share = try? await db.record(for: id) as? CKShare else { continue }
+            func full(_ p: CKShare.Participant) -> String? {
+                p.userIdentity.nameComponents.map { PersonNameComponentsFormatter.localizedString(from: $0, style: .default, options: []) }
+            }
+            for p in share.participants {
+                guard let name = full(p), !name.isEmpty else { continue }
+                if let rid = p.userIdentity.userRecordID?.recordName { names[rid] = name }
+                else if p.role == .owner, t.cloudRole == "participant" { names[t.cloudZoneOwner] = name }
+            }
+            if t.cloudRole == "owner" {
+                // iCloud may not say which person is which; with exactly one other person it is unambiguous.
+                let others = Set(EventLog.events(scope: t.id.uuidString, in: ctx).map(\.person)).subtracting([EventLog.personID])
+                let unresolved = others.filter { names[$0] == nil }
+                let named = share.participants.filter { $0.role != .owner && full($0) != nil }
+                if unresolved.count == 1, named.count == 1, let who = unresolved.first, let n = named.first.flatMap(full) { names[who] = n }
+            }
+        }
+        if names != EventLog.personNames { EventLog.personNames = names }
     }
 
     // MARK: Sharing
