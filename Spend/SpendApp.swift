@@ -39,16 +39,15 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            OverviewView().tabItem { Label("Overview", systemImage: "chart.pie") }.tag(0)
+            BudgetView().tabItem { Label("Budget", systemImage: "target") }.tag(0)
             ExpensesView().tabItem { Label("Expenses", systemImage: "list.bullet") }.tag(1)
-            BudgetView().tabItem { Label("Budget", systemImage: "target") }.tag(2)
-            SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }.tag(3)
+            SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }.tag(2)
         }
         .simultaneousGesture(DragGesture(minimumDistance: 40).onEnded { v in
             // The expense list has its own swipe (delete), so swiping between pages is off there.
             guard tab != 1, abs(v.translation.width) > abs(v.translation.height) * 2 else { return }
             let next = tab + (v.translation.width < 0 ? 1 : -1)
-            if (0...3).contains(next) { withAnimation { tab = next } }
+            if (0...2).contains(next) { withAnimation { tab = next } }
         })
         .task { bootstrapProfiles(); RepeatEngine.run(ctx); await CloudSync.shared.start(ctx) }
         .onChange(of: scenePhase) { _, phase in
@@ -77,6 +76,12 @@ struct RootView: View {
             if d.bool(forKey: "demoSeed") { DemoData.seed(ctx, fx: fx) }
             activeID = d.string(forKey: "activeProfile") ?? activeID
             tab = d.integer(forKey: "demoTab")
+            if let m = d.string(forKey: "demoBudget"), let v = Double(m) {      // a monthly budget for the active profile
+                var all = (UserDefaults.standard.string(forKey: "budgetPlans")?.data(using: .utf8)).flatMap { try? JSONDecoder().decode([String: BudgetPlan].self, from: $0) } ?? [:]
+                all[(try? ctx.fetch(FetchDescriptor<Profile>()))?.first?.id.uuidString ?? ""] = BudgetPlan(monthly: v, categories: [:])
+                UserDefaults.standard.set((try? JSONEncoder().encode(all)).flatMap { String(data: $0, encoding: .utf8) }, forKey: "budgetPlans")
+            }
+            if let v = d.string(forKey: "demoPrepaid"), let usd = Double(v) { DemoData.addPrepaid(ctx, trip: "Oaxaca", usd: usd) }
             if let n = d.string(forKey: "demoDeleteTrip") { DemoData.deleteTrip(ctx, name: n) }
             if let n = d.string(forKey: "demoDeleteOwn") { DemoData.deleteOwn(ctx, note: n) }
             if d.bool(forKey: "demoInjectShare") { DemoData.injectSharedTrip(ctx) }

@@ -231,13 +231,43 @@ extension Notification.Name {
         }
     }
 
+    /// The monthly budget this phone has under Budget for the trip's profile.
+    private static func profilePlan(of t: Trip) -> BudgetPlan? {
+        let all = (defaults.string(forKey: "budgetPlans")?.data(using: .utf8)).flatMap { try? JSONDecoder().decode([String: BudgetPlan].self, from: $0) } ?? [:]
+        return t.profile.flatMap { all[$0.id.uuidString] }
+    }
+
+    /// Saves a new budget on a trip and, if the trip is shared, tells everyone on it.
+    static func setBudget(_ plan: BudgetPlan, on t: Trip) {
+        t.budgetJSON = (try? JSONEncoder().encode(plan)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        publishBudget(t)
+    }
+
+    static func publishBudget(_ t: Trip) {
+        guard t.isShared, let ctx = t.modelContext, !t.budgetJSON.isEmpty else { return }
+        emit(ctx, scope: t.id.uuidString, kind: .update, entity: "budget", entityID: t.id.uuidString,
+             payload: t.budgetJSON.data(using: .utf8))
+    }
+
+    /// Trips we own and have already shared get the budget we had, so friends see it without us touching anything.
+    static func seedBudgets(_ ctx: ModelContext) {
+        for t in ((try? ctx.fetch(FetchDescriptor<Trip>())) ?? []) where t.cloudRole == "owner" && t.budgetJSON.isEmpty {
+            guard let plan = profilePlan(of: t), !plan.isEmpty else { continue }
+            setBudget(plan, on: t)
+        }
+    }
+
     /// The trip was just shared through iCloud by us: publish it and everything in it.
     static func startSharing(_ t: Trip) {
         guard let ctx = t.modelContext else { return }
         if t.cloudRole.isEmpty { t.cloudRole = "owner" }
+        if t.budgetJSON.isEmpty, let plan = profilePlan(of: t), !plan.isEmpty {
+            t.budgetJSON = (try? JSONEncoder().encode(plan)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        }
         try? ctx.save()
         CloudSync.shared.prepareZone(for: t)
         tripSaved(t)
+        publishBudget(t)
     }
 
     /// Stop sharing a trip, keeping our expenses. Entries made afterwards are history only, and a friend keeps what we
@@ -327,6 +357,10 @@ extension Notification.Name {
         }
         guard let trip else { return }
         if let win = SyncCore.winner(tripEvents), win.author != deviceID { applyTrip(win, to: trip) }
+        if let win = SyncCore.winner(all.filter { $0.entity == "budget" }), win.author != deviceID,
+           let json = win.payload.flatMap({ String(data: $0, encoding: .utf8) }), trip.budgetJSON != json {
+            trip.budgetJSON = json
+        }
         for (_, group) in Dictionary(grouping: all.filter { $0.entity == "expense" }, by: \.entityID) {
             guard let win = SyncCore.winner(group), win.author != deviceID else { continue }
             applyExpense(win, trip: trip, in: ctx)

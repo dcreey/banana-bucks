@@ -7,6 +7,7 @@ struct SettingsView: View {
     @State private var confirmDelete = false
     @State private var pendingTripDelete: Trip?
     @AppStorage("shareName") private var shareName = ""
+    @AppStorage("hidePrepaid") private var hidePrepaid = false
     @AppStorage("personNames") private var namesJSON = ""
     @AppStorage("language") private var language = AppLanguage.es.rawValue
     @Query(sort: \Trip.createdAt, order: .reverse) private var allTrips: [Trip]
@@ -53,6 +54,12 @@ struct SettingsView: View {
                         ForEach(AppLanguage.allCases) { Text($0.label).tag($0.rawValue) }
                     }
                 } header: { Text("Language").foregroundStyle(.white) }
+                .listRowBackground(Theme.card)
+                Section {
+                    Toggle("Hide pre-paid trip expenses", isOn: $hidePrepaid)
+                    Text("Leaves expenses spread across a whole trip (like flights or lodging) out of the weekly and monthly budget, and lowers the budget by what they cost.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } header: { Text("Budget").foregroundStyle(.white) }
                 .listRowBackground(Theme.card)
                 Section {
                     AppIconPicker()

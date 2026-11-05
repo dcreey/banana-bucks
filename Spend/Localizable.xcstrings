@@ -1272,16 +1272,6 @@
         }
       }
     },
-    "Close out the week": {
-      "localizations": {
-        "es-MX": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cerrar la semana"
-          }
-        }
-      }
-    },
     "Set a monthly budget to see how the week went.": {
       "localizations": {
         "es-MX": {
@@ -1898,6 +1888,106 @@
           "stringUnit": {
             "state": "translated",
             "value": "Los amigos con quienes compartes un viaje ven este nombre junto a tus gastos."
+          }
+        }
+      }
+    },
+    "Hide pre-paid trip expenses": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ocultar gastos prepagados del viaje"
+          }
+        }
+      }
+    },
+    "Leaves expenses spread across a whole trip (like flights or lodging) out of the weekly and monthly budget, and lowers the budget by what they cost.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deja fuera del presupuesto semanal y mensual los gastos repartidos en todo el viaje (como vuelos u hospedaje) y reduce el presupuesto según lo que cuestan."
+          }
+        }
+      }
+    },
+    "Not counting %@ pre-paid for the whole trip": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin contar %@ prepagados para todo el viaje"
+          }
+        }
+      }
+    },
+    "Close week": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar semana"
+          }
+        }
+      }
+    },
+    "Are you ready to close this week's budget?": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Listo para cerrar el presupuesto de esta semana?"
+          }
+        }
+      }
+    },
+    "Make sure you've recorded all of this week's expenses first.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asegúrate de haber registrado todos los gastos de esta semana."
+          }
+        }
+      }
+    },
+    "Not yet": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todavía no"
+          }
+        }
+      }
+    },
+    "All categories": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todas las categorías"
+          }
+        }
+      }
+    },
+    "No expenses match": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ningún gasto coincide"
+          }
+        }
+      }
+    },
+    "This is the budget for %@. Everyone on the trip sees it, and anyone can change it.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este es el presupuesto de %@. Todos en el viaje lo ven y cualquiera puede cambiarlo."
           }
         }
       }

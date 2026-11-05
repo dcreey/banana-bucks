@@ -8,14 +8,73 @@ struct ExpensesView: View {
     @AppStorage("activeProfile") private var activeID = ""
     @State private var showAdd = false
     @State private var editing: Expense?
+    @Query private var allTrips: [Trip]
+    @State private var categoryFilter: String?
+    @State private var tripFilter: PersistentIdentifier?
     @AppStorage("language") private var language = AppLanguage.es.rawValue
 
     private var expenses: [Expense] { allExpenses.filter { $0.profile?.id == profiles.active(activeID)?.id } }
 
-    private var wholeTrip: [Expense] { expenses.filter(\.spansTrip) }
+    private var trips: [Trip] { allTrips.filter { $0.profile?.id == profiles.active(activeID)?.id }.sorted { $0.start > $1.start } }
+    private var filterTrip: Trip? { trips.first { $0.persistentModelID == tripFilter } }
+
+    /// The expenses that pass the category and trip filters at the top.
+    private var shown: [Expense] {
+        expenses.filter { e in
+            (categoryFilter == nil || e.category == categoryFilter)
+                && (filterTrip == nil || e.owner?.persistentModelID == filterTrip?.persistentModelID)
+        }
+    }
+
+    private var wholeTrip: [Expense] { shown.filter(\.spansTrip) }
+
+    private var filterBar: some View {
+        VStack(spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) {
+                Menu {
+                    Button { categoryFilter = nil } label: { Text("All categories"); if categoryFilter == nil { Image(systemName: "checkmark") } }
+                    ForEach(Categories.all) { c in
+                        Button { categoryFilter = c.name } label: {
+                            Label(c.title, systemImage: c.symbol); if categoryFilter == c.name { Image(systemName: "checkmark") }
+                        }
+                    }
+                } label: { chip(categoryFilter.map { Categories.info($0).title } ?? tr("All categories"),
+                                symbol: categoryFilter.map { Categories.info($0).symbol } ?? "line.3.horizontal.decrease.circle", on: categoryFilter != nil) }
+                Menu {
+                    Button { tripFilter = nil } label: { Text("All trips"); if filterTrip == nil { Image(systemName: "checkmark") } }
+                    ForEach(trips) { t in
+                        Button { tripFilter = t.persistentModelID } label: {
+                            Text(t.name); if t.persistentModelID == filterTrip?.persistentModelID { Image(systemName: "checkmark") }
+                        }
+                    }
+                } label: { chip(filterTrip?.name ?? tr("All trips"), symbol: "airplane", on: filterTrip != nil) }
+            } }
+            if categoryFilter != nil || filterTrip != nil {
+                HStack {
+                    Text(shown.count == 1 ? tr("1 expense") : tr("%lld expenses", shown.count)).foregroundStyle(.secondary)
+                    Spacer()
+                    Text(usd(shown.reduce(0) { $0 + $1.usdAmount })).font(.headline.monospacedDigit())
+                }
+                .font(.subheadline)
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8)
+    }
+
+    private func chip(_ text: String, symbol: String, on: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol)
+            Text(text).lineLimit(1).fixedSize()
+            Image(systemName: "chevron.down").font(.caption2)
+        }
+        .font(.subheadline.weight(.semibold))
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(Capsule().fill(on ? Theme.yellow : Theme.card))
+        .foregroundStyle(on ? Theme.deepGreen : Color.white)
+    }
 
     private var days: [(day: Date, items: [Expense])] {
-        Dictionary(grouping: expenses.filter { !$0.spansTrip }) { Calendar.current.startOfDay(for: $0.date) }
+        Dictionary(grouping: shown.filter { !$0.spansTrip }) { Calendar.current.startOfDay(for: $0.date) }
             .map { (day: $0.key, items: $0.value) }
             .sorted { $0.day > $1.day }
     }
@@ -28,6 +87,13 @@ struct ExpensesView: View {
                                            description: Text("Tap + to add your first one."))
                 } else {
                     List {
+                        Section {
+                            filterBar.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                            if shown.isEmpty {
+                                Text("No expenses match").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(24)
+                                    .listRowBackground(Color.clear)
+                            }
+                        }
                         ForEach(days, id: \.day) { group in
                             Section(header: HStack {
                                 Text(title(group.day))

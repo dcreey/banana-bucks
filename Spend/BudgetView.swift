@@ -26,7 +26,8 @@ struct BudgetPlan: Codable, Equatable {
     }
 }
 
-/// Monthly budget for every trip: how the selected trip is doing overall, by week and by month, then the budget itself.
+/// The app's home: how the selected trip is doing against the monthly budget, by week and by month, then the budget
+/// itself. Expenses and trips are added from here.
 struct BudgetView: View {
     @Query private var allTrips: [Trip]
     @Query(sort: \Profile.createdAt) private var profiles: [Profile]
@@ -35,22 +36,41 @@ struct BudgetView: View {
     @AppStorage("language") private var language = AppLanguage.es.rawValue
     @State private var tripID: PersistentIdentifier?
     @State private var rainID = 0
+    @State private var showAdd = false
+    @State private var showNewTrip = false
+    @State private var showEdit = false
+    @State private var pushTask: Task<Void, Never>?
 
     private var profileKey: String { profiles.active(activeID)?.id.uuidString ?? "" }
     private var trips: [Trip] {
         allTrips.filter { $0.profile?.id == profiles.active(activeID)?.id }.sorted { $0.start > $1.start }
     }
-    /// The chosen trip, else the one happening now, else the latest.
+    /// The chosen trip, else the one happening now, else the next one coming, else the latest.
     private var trip: Trip? {
-        trips.first { $0.persistentModelID == tripID } ?? trips.first(where: \.isActive) ?? trips.first
+        trips.first { $0.persistentModelID == tripID } ?? trips.first(where: \.isActive) ?? trips.last(where: \.isUpcoming) ?? trips.first
     }
 
     private var plans: [String: BudgetPlan] {
         plansJSON.data(using: .utf8).flatMap { try? JSONDecoder().decode([String: BudgetPlan].self, from: $0) } ?? [:]
     }
+    /// The budget in force: the trip's own when it is shared (everyone on a shared trip has the same one), else the one
+    /// kept for this profile.
     private var plan: Binding<BudgetPlan> {
-        Binding(get: { plans[profileKey] ?? BudgetPlan() },
+        Binding(get: {
+                    if let t = trip, t.usesTripPlan { return t.tripPlan ?? plans[profileKey] ?? BudgetPlan() }
+                    return plans[profileKey] ?? BudgetPlan()
+                },
                 set: { new in
+                    if let t = trip, t.usesTripPlan {
+                        guard new != (t.tripPlan ?? plans[profileKey] ?? BudgetPlan()) else { return }     // a field redrawing is not an edit
+                        t.budgetJSON = (try? JSONEncoder().encode(new)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                        pushTask?.cancel()          // typing sets this on every keystroke; tell friends once, when it settles
+                        pushTask = Task { @MainActor in
+                            try? await Task.sleep(nanoseconds: 1_200_000_000)
+                            if !Task.isCancelled { EventLog.publishBudget(t) }
+                        }
+                        return
+                    }
                     var all = plans
                     all[profileKey] = new
                     plansJSON = (try? JSONEncoder().encode(all)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
@@ -71,65 +91,101 @@ struct BudgetView: View {
                             BudgetProgress(trip: trip, plan: plan.wrappedValue, onUnderBudget: { rainID += 1 })
                         }
                     } else {
-                        ContentUnavailableView("No trips yet", systemImage: "airplane",
-                                               description: Text("Create a trip to start tracking expenses."))
-                            .padding(24).frame(maxWidth: .infinity)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
+                        VStack(spacing: 14) {
+                            ContentUnavailableView("No trips yet", systemImage: "airplane",
+                                                   description: Text("Create a trip to start tracking expenses."))
+                            Button("New trip") { showNewTrip = true }.buttonStyle(YellowButtonStyle())
+                        }
+                        .padding(24).frame(maxWidth: .infinity)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
                     }
-                    BudgetSetup(plan: plan).id(profileKey)
+                    BudgetSetup(plan: plan, tripName: trip.flatMap { $0.isShared ? $0.name : nil }).id((trip?.id.uuidString ?? "") + profileKey)
                 }
                 .padding(16)
             }
+            .contentMargins(.bottom, 80, for: .scrollContent)
             .scrollDismissesKeyboard(.interactively)
             .background(AppBackground())
             .navigationTitle("Budget")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Theme.deepGreen.opacity(0.92), for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
-            .toolbar { ToolbarItem(placement: .topBarLeading) { ProfileMenu() } }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { ProfileMenu() }
+                if trip != nil { ToolbarItem(placement: .topBarTrailing) { Button("Edit") { showEdit = true } } }
+            }
+            .overlay(alignment: .bottom) { if trip != nil { AddExpenseButton { showAdd = true } } }
             .overlay { if rainID > 0 { BananaRain().id(rainID) } }
+            .sheet(isPresented: $showAdd) { EntryView(trip: trip, onSaved: { tripID = $0.persistentModelID }) }
+            .sheet(isPresented: $showNewTrip) { TripEditor(trip: nil) }
+            .sheet(isPresented: $showEdit) { if let trip { TripEditor(trip: trip) } }
         }
     }
 
     private func tripMenu(_ current: Trip) -> some View {
-        Menu {
-            ForEach(trips) { t in
-                Button { tripID = t.persistentModelID } label: {
-                    Text(t.name)
-                    if t.persistentModelID == current.persistentModelID { Image(systemName: "checkmark") }
+        VStack(spacing: 6) {
+            Menu {
+                ForEach(trips) { t in
+                    Button { tripID = t.persistentModelID } label: {
+                        Text(t.name)
+                        if t.persistentModelID == current.persistentModelID { Image(systemName: "checkmark") }
+                    }
                 }
+                Divider()
+                Button { showNewTrip = true } label: { Label("New trip", systemImage: "plus") }
+            } label: {
+                HStack {
+                    Label("Trip", systemImage: "airplane")
+                    Spacer()
+                    Text(current.name).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
+                }
+                .padding(14).background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
             }
-        } label: {
-            HStack {
-                Label("Trip", systemImage: "airplane")
-                Spacer()
-                Text(current.name).foregroundStyle(.secondary)
-                Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
+            .buttonStyle(.plain)
+            if let label = EventLog.sharingLabel(current) {
+                Label(label, systemImage: "person.2.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
             }
-            .padding(14).background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
         }
-        .buttonStyle(.plain)
     }
 }
 
-/// The trip's spending against the plan: the whole trip first, then each week or month that has started.
+/// The trip's spending against the plan: this week first (with the button to close it), then the whole trip, then each
+/// week or month that has started.
 private struct BudgetProgress: View {
     let trip: Trip
     let plan: BudgetPlan
     var onUnderBudget: () -> Void = {}
+    @AppStorage("hidePrepaid") private var hidePrepaid = false
     @State private var scope = ReportScope.week
     @State private var closeNote: String?
+    @State private var confirmClose = false
 
     private var limited: [String] { Categories.all.map(\.name).filter { (plan.categories[$0] ?? 0) > 0 } }
+
+    private func label(_ b: TripBucket) -> String {
+        scope == .week ? range(b.from, b.to) : b.id.formatted(.dateTime.month(.wide).year().locale(Lang.locale))
+    }
 
     var body: some View {
         if trip.isDeleted { Color.clear } else {
             let buckets = trip.buckets(scope)
+            let current = trip.buckets(.week).first(where: { $0.from <= Date() && Date() < $0.to.addingTimeInterval(86400) })
             VStack(spacing: 16) {
-                if let current = trip.buckets(.week).first(where: { $0.from <= Date() && Date() < $0.to.addingTimeInterval(86400) }) {
+                if let current {
                     card(title: tr("This week"), subtitle: range(current.from, current.to), from: current.from, to: current.to,
-                         spent: current.total, byCategory: Dictionary(uniqueKeysWithValues: current.cats.map { ($0.name, $0.total) }))
-                    closeWeekButton(current)
+                         spent: current.total, byCategory: Dictionary(uniqueKeysWithValues: current.cats.map { ($0.name, $0.total) }),
+                         note: closeNote,
+                         accessory: AnyView(Button { confirmClose = true } label: {
+                             Label("Close week", systemImage: "checkmark.circle.fill").font(.caption.weight(.semibold))
+                                 .padding(.horizontal, 10).padding(.vertical, 5)
+                                 .background(Capsule().fill(Theme.accent)).foregroundStyle(Theme.deepGreen)
+                         }.buttonStyle(.plain)))
+                        .confirmationDialog("Are you ready to close this week's budget?", isPresented: $confirmClose, titleVisibility: .visible) {
+                            Button("Close week") { closeWeek(current) }
+                            Button("Not yet", role: .cancel) {}
+                        } message: { Text("Make sure you've recorded all of this week's expenses first.") }
                 }
                 card(title: trip.name, subtitle: tripRange(trip), from: trip.start, to: trip.lastDay,
                      spent: trip.total,
@@ -144,39 +200,44 @@ private struct BudgetProgress: View {
                     Text("This trip hasn't started.").font(.footnote).foregroundStyle(.secondary)
                 }
                 ForEach(buckets) { b in
-                    card(title: scope == .week ? range(b.from, b.to)
-                            : b.id.formatted(.dateTime.month(.wide).year().locale(Lang.locale)),
-                         subtitle: nil, from: b.from, to: b.to, spent: b.total,
-                         byCategory: Dictionary(uniqueKeysWithValues: b.cats.map { ($0.name, $0.total) }))
+                    NavigationLink { BucketExpensesView(trip: trip, bucket: b, title: label(b)) } label: {
+                        card(title: label(b), subtitle: nil, from: b.from, to: b.to, spent: b.total,
+                             byCategory: Dictionary(uniqueKeysWithValues: b.cats.map { ($0.name, $0.total) }), chevron: true)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
     }
 
-    private func closeWeekButton(_ week: TripBucket) -> some View {
-        let allowed = plan.allowance(plan.monthly, from: week.from, to: week.to)
-        return VStack(spacing: 6) {
-            Button {
-                if plan.monthly > 0 && week.total <= allowed {
-                    closeNote = tr("Under budget this week. Nice!")
-                    onUnderBudget()
-                } else {
-                    closeNote = plan.monthly > 0 ? tr("Week closed. Over budget this time.") : tr("Set a monthly budget to see how the week went.")
-                }
-            } label: {
-                Label("Close out the week", systemImage: "checkmark.circle.fill")
-                    .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 12)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(Theme.accent))
-                    .foregroundStyle(Theme.deepGreen)
-            }
-            .buttonStyle(.plain)
-            if let closeNote { Text(closeNote).font(.footnote).foregroundStyle(.secondary) }
+    private func closeWeek(_ week: TripBucket) {
+        let (spent, allowed) = figures(spent: week.total, from: week.from, to: week.to).total
+        if plan.monthly > 0 && spent <= allowed {
+            closeNote = tr("Under budget this week. Nice!")
+            onUnderBudget()
+        } else {
+            closeNote = plan.monthly > 0 ? tr("Week closed. Over budget this time.") : tr("Set a monthly budget to see how the week went.")
         }
+    }
+
+    /// What a period shows. With pre-paid trip expenses hidden, they come out of what was spent, and the budget shrinks
+    /// by the same amount: a trip's budget is cut by everything pre-paid for the whole trip, and each period gets its
+    /// share of what remains. If the pre-paid amount already exceeds the trip's budget, nothing is left to spend.
+    private func figures(spent: Double, from: Date, to: Date) -> (total: (Double, Double), prepaid: Double, factor: Double) {
+        let allowed = plan.allowance(plan.monthly, from: from, to: to)
+        guard hidePrepaid else { return ((spent, allowed), 0, 1) }
+        let hidden = trip.prepaid(from: from, to: to).total
+        let tripBudget = plan.allowance(plan.monthly, from: trip.start, to: trip.lastDay)
+        let tripPrepaid = trip.prepaid(from: trip.start, to: trip.lastDay).total
+        let factor = tripBudget > 0 ? max(tripBudget - tripPrepaid, 0) / tripBudget : 1
+        return ((max(spent - hidden, 0), allowed * factor), hidden, factor)
     }
 
     private func card(title: String, subtitle: String?, from: Date, to: Date, spent: Double,
-                      byCategory: [String: Double]) -> some View {
-        let allowed = plan.allowance(plan.monthly, from: from, to: to)
+                      byCategory: [String: Double], note: String? = nil, accessory: AnyView? = nil,
+                      chevron: Bool = false) -> some View {
+        let f = figures(spent: spent, from: from, to: to)
+        let hiddenByCategory = hidePrepaid ? trip.prepaid(from: from, to: to).byCategory : [:]
         return VStack(spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
@@ -184,18 +245,27 @@ private struct BudgetProgress: View {
                     if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
                 }
                 Spacer()
+                if let accessory { accessory }
+                if chevron { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
             }
+            if let note { Text(note).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
             if plan.monthly > 0 {
-                meter(spent: spent, limit: allowed, label: tr("Total"))
+                meter(spent: f.total.0, limit: f.total.1, label: tr("Total"))
+                if f.prepaid > 0 {
+                    Text(tr("Not counting %@ pre-paid for the whole trip", usd(f.prepaid)))
+                        .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             ForEach(limited, id: \.self) { name in
                 let info = Categories.info(name)
-                meter(spent: byCategory[name] ?? 0, limit: plan.allowance(plan.categories[name] ?? 0, from: from, to: to),
+                meter(spent: max((byCategory[name] ?? 0) - (hiddenByCategory[name] ?? 0), 0),
+                      limit: plan.allowance(plan.categories[name] ?? 0, from: from, to: to),
                       label: info.title, symbol: info.symbol, color: info.color)
             }
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
+        .contentShape(Rectangle())
     }
 
     private func meter(spent: Double, limit: Double, label: String, symbol: String? = nil, color: Color = Theme.accent) -> some View {
@@ -227,6 +297,8 @@ private struct BudgetProgress: View {
 /// The monthly amount and the category limits worth tracking, saved as they are typed.
 private struct BudgetSetup: View {
     @Binding var plan: BudgetPlan
+    /// Set when the budget belongs to a shared trip rather than to this phone.
+    var tripName: String?
 
     private var limited: [String] { Categories.all.map(\.name).filter { plan.categories[$0] != nil } }
     private var unused: [ExpenseCategory] { Categories.all.filter { plan.categories[$0.name] == nil } }
@@ -272,7 +344,8 @@ private struct BudgetSetup: View {
                 .padding(14)
             }
             .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
-            Text("Applies to every trip. A longer or shorter trip gets its share of the month, so six weeks is about a month and a half.")
+            Text(tripName.map { tr("This is the budget for %@. Everyone on the trip sees it, and anyone can change it.", $0) }
+                 ?? tr("Applies to every trip. A longer or shorter trip gets its share of the month, so six weeks is about a month and a half."))
                 .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12).background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
         }

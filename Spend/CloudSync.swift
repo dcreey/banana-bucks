@@ -57,6 +57,7 @@ import UIKit
             }
         }
         queueUnsentEvents()
+        EventLog.seedBudgets(ctx)
         announceName()
         await refreshNames()
     }

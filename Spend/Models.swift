@@ -91,6 +91,13 @@ import SwiftData
     /// For a participant: the iCloud user that owns the shared trip's zone.
     var cloudZoneOwner: String = ""
     var isShared: Bool { !cloudRole.isEmpty }
+    /// The trip's own budget (JSON of a `BudgetPlan`), shared with everyone on the trip. Empty means the trip follows the
+    /// owner-of-this-phone's budget under Budget.
+    var budgetJSON: String = ""
+    var tripPlan: BudgetPlan? {
+        budgetJSON.isEmpty ? nil : budgetJSON.data(using: .utf8).flatMap { try? JSONDecoder().decode(BudgetPlan.self, from: $0) }
+    }
+    var usesTripPlan: Bool { isShared || !budgetJSON.isEmpty }
 
     init(name: String, start: Date, end: Date?) {
         self.name = name
@@ -126,6 +133,16 @@ import SwiftData
             e.date = start
             if e.isMine { EventLog.recordSaved(e) }
         }
+    }
+
+    /// The whole-trip (pre-paid) expenses' share inside `from...to`, in total and by category.
+    func prepaid(from: Date, to: Date) -> (total: Double, byCategory: [String: Double]) {
+        var byCategory: [String: Double] = [:]
+        for e in members where e.spansTrip {
+            let v = e.share(of: self, from: from, to: to)
+            if v > 0 { byCategory[e.category, default: 0] += v }
+        }
+        return (byCategory.values.reduce(0, +), byCategory)
     }
 
     /// What to tell the user before deleting this trip and its expenses.

@@ -35,6 +35,7 @@ import SwiftData
             event(1, 2, .add, "expense", a.id, a.data),
             event(5, 6, .update, "expense", a.id, a.data),
             event(0, 1, .update, "trip", trip, try? enc.encode(tripSnap)),
+            event(6, 8, .update, "budget", trip, try? JSONEncoder().encode(BudgetPlan(monthly: 2000, categories: [:]))),
         ]
         EventLog.apply(events, zoneOwner: "_sam", in: ctx)
         EventLog.apply(events, zoneOwner: "_sam", in: ctx)      // delivered twice: nothing may change
@@ -49,6 +50,15 @@ import SwiftData
 
     static func deleteTrip(_ ctx: ModelContext, name: String) {
         if let t = ((try? ctx.fetch(FetchDescriptor<Trip>())) ?? []).first(where: { $0.name == name }) { EventLog.deleteTrip(t, in: ctx) }
+    }
+
+    /// A pre-paid expense spread across the whole of the named trip, for testing the hide-pre-paid setting.
+    static func addPrepaid(_ ctx: ModelContext, trip name: String, usd: Double) {
+        guard let t = ((try? ctx.fetch(FetchDescriptor<Trip>())) ?? []).first(where: { $0.name == name }) else { return }
+        let e = Expense(amount: usd, currency: "USD", rate: 1, usdAmount: usd, category: "Lodging", note: "Hotel prepaid", date: t.start)
+        ctx.insert(e); e.profile = t.profile; e.spansTrip = true; e.trip = t
+        e.allocations.append(Allocation(monthStart: t.start.monthStart, usd: usd, date: t.start))
+        try? ctx.save(); EventLog.recordSaved(e)
     }
 
     static func seed(_ ctx: ModelContext, fx: CurrencyStore) {
