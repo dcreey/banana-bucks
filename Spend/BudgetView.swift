@@ -150,9 +150,8 @@ private struct BudgetProgress: View {
         scope == .week ? range(b.from, b.to) : b.id.formatted(.dateTime.month(.wide).year().locale(Lang.locale))
     }
 
-    private func isCurrentWeek(_ b: TripBucket) -> Bool {
-        scope == .week && b.from <= Date() && Date() < b.to.addingTimeInterval(86400)
-    }
+    /// The week or month that today falls in.
+    private func isCurrent(_ b: TripBucket) -> Bool { b.from <= Date() && Date() < b.to.addingTimeInterval(86400) }
 
     var body: some View {
         if trip.isDeleted { Color.clear } else {
@@ -173,8 +172,15 @@ private struct BudgetProgress: View {
                     Text("This trip hasn't started.").font(.footnote).foregroundStyle(.secondary)
                 }
                 ForEach(buckets) { b in
+                    if !isCurrent(b), b.id == buckets.first(where: { !isCurrent($0) })?.id {
+                        Text(scope == .week ? "Past weeks" : "Past months")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                            .padding(.horizontal, 12).padding(.vertical, 5)
+                            .background(Capsule().fill(Theme.card))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     NavigationLink { BucketExpensesView(trip: trip, bucket: b, title: label(b)) } label: {
-                        if isCurrentWeek(b) {
+                        if isCurrent(b) && scope == .week {
                             card(title: label(b), subtitle: tr("This week"), from: b.from, to: b.to, spent: b.total,
                                  byCategory: Dictionary(uniqueKeysWithValues: b.cats.map { ($0.name, $0.total) }),
                                  note: closeNote,
@@ -188,7 +194,7 @@ private struct BudgetProgress: View {
                                     Button("Not yet", role: .cancel) {}
                                 } message: { Text("Make sure you've recorded all of this week's expenses first.") }
                         } else {
-                            card(title: label(b), subtitle: nil, from: b.from, to: b.to, spent: b.total,
+                            card(title: label(b), subtitle: isCurrent(b) ? tr("This month") : tr("Past"), from: b.from, to: b.to, spent: b.total,
                                  byCategory: Dictionary(uniqueKeysWithValues: b.cats.map { ($0.name, $0.total) }), chevron: true)
                         }
                     }

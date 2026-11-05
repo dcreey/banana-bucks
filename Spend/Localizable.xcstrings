@@ -1991,6 +1991,36 @@
           }
         }
       }
+    },
+    "Past weeks": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semanas pasadas"
+          }
+        }
+      }
+    },
+    "Past months": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meses pasados"
+          }
+        }
+      }
+    },
+    "This month": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este mes"
+          }
+        }
+      }
     }
   }
 }
