@@ -28,7 +28,7 @@ struct TripEditor: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 16) {
+            ScrollView { VStack(spacing: 16) {
                 TextField("Name", text: $name)
                     .padding(14).background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
                 VStack(spacing: 0) {
@@ -45,12 +45,13 @@ struct TripEditor: View {
                 Text("Expenses dated within these days join the trip automatically.")
                     .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                 if let trip { TripSharingSection(trip: trip) }
+                if let trip { TripBudgetEditor(trip: trip) }
                 if trip != nil {
                     Button("Delete trip", role: .destructive) { confirmDelete = true }.padding(.top, 8)
                 }
-                Spacer()
             }
-            .padding(16)
+            .padding(16) }
+            .scrollDismissesKeyboard(.interactively)
             .background(AppBackground())
             .navigationTitle(trip == nil ? "New trip" : "Edit trip")
             .navigationBarTitleDisplayMode(.inline)
@@ -141,10 +142,13 @@ struct BucketExpensesView: View {
     @Environment(\.modelContext) private var ctx
     @State private var editing: Expense?
     @AppStorage("language") private var language = AppLanguage.es.rawValue
+    @AppStorage("hidePrepaid") private var hidePrepaid = false
 
     var body: some View {
         // Rows can be deleted or re-dated out of this period while the screen is up.
-        let rows = bucket.members.filter { !$0.isDeleted && $0.share(of: trip, from: bucket.from, to: bucket.to) > 0 }
+        let rows = bucket.members.filter {
+            !$0.isDeleted && $0.share(of: trip, from: bucket.from, to: bucket.to) > 0 && !(hidePrepaid && $0.isPrepaid)
+        }
         List {
             Section {
                 ForEach(rows) { e in

@@ -1222,16 +1222,6 @@
         }
       }
     },
-    "Set a monthly budget below to see how each trip compares.": {
-      "localizations": {
-        "es-MX": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Define un presupuesto mensual abajo para ver cómo va cada viaje."
-          }
-        }
-      }
-    },
     "Monthly budget": {
       "localizations": {
         "es-MX": {
@@ -1892,36 +1882,6 @@
         }
       }
     },
-    "Hide pre-paid trip expenses": {
-      "localizations": {
-        "es-MX": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ocultar gastos prepagados del viaje"
-          }
-        }
-      }
-    },
-    "Leaves expenses spread across a whole trip (like flights or lodging) out of the weekly and monthly budget, and lowers the budget by what they cost.": {
-      "localizations": {
-        "es-MX": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deja fuera del presupuesto semanal y mensual los gastos repartidos en todo el viaje (como vuelos u hospedaje) y reduce el presupuesto según lo que cuestan."
-          }
-        }
-      }
-    },
-    "Not counting %@ pre-paid for the whole trip": {
-      "localizations": {
-        "es-MX": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sin contar %@ prepagados para todo el viaje"
-          }
-        }
-      }
-    },
     "Close week": {
       "localizations": {
         "es-MX": {
@@ -1988,6 +1948,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Este es el presupuesto de %@. Todos en el viaje lo ven y cualquiera puede cambiarlo."
+          }
+        }
+      }
+    },
+    "Hide flights, lodging and whole-trip expenses": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ocultar vuelos, hospedaje y gastos de todo el viaje"
+          }
+        }
+      }
+    },
+    "Leaves flights, lodging and anything spread across a whole trip out of the budget screens, and lowers the budget by what they cost.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deja fuera de las pantallas de presupuesto los vuelos, el hospedaje y todo lo repartido en un viaje completo, y reduce el presupuesto según lo que cuestan."
+          }
+        }
+      }
+    },
+    "Not counting %@ of flights, lodging and whole-trip expenses": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin contar %@ de vuelos, hospedaje y gastos de todo el viaje"
+          }
+        }
+      }
+    },
+    "Tap Edit to set a monthly budget and see how this trip is doing.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca Editar para definir un presupuesto mensual y ver cómo va este viaje."
           }
         }
       }

@@ -56,8 +56,8 @@ struct SettingsView: View {
                 } header: { Text("Language").foregroundStyle(.white) }
                 .listRowBackground(Theme.card)
                 Section {
-                    Toggle("Hide pre-paid trip expenses", isOn: $hidePrepaid)
-                    Text("Leaves expenses spread across a whole trip (like flights or lodging) out of the weekly and monthly budget, and lowers the budget by what they cost.")
+                    Toggle("Hide flights, lodging and whole-trip expenses", isOn: $hidePrepaid)
+                    Text("Leaves flights, lodging and anything spread across a whole trip out of the budget screens, and lowers the budget by what they cost.")
                         .font(.footnote).foregroundStyle(.secondary)
                 } header: { Text("Budget").foregroundStyle(.white) }
                 .listRowBackground(Theme.card)

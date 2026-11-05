@@ -9,7 +9,7 @@ struct CategoryTotal: Identifiable {
 }
 
 enum ReportScope: String, CaseIterable, Identifiable {
-    case month = "Month", week = "Week"
+    case month = "Month", week = "Week", trip = "Trip"
     var id: String { rawValue }
 }
 

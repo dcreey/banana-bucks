@@ -44,6 +44,8 @@ import SwiftData
     }
 
     var isSpread: Bool { allocations.count > 1 }
+    /// Pre-paid expenses: flights, lodging, and anything spread across a whole trip. The budget can leave these out.
+    var isPrepaid: Bool { spansTrip || category == "Flights" || category == "Lodging" }
     /// Recorded on this phone, as opposed to received from a friend (those are read-only here).
     var isMine: Bool { authorID == nil }
 
@@ -135,10 +137,10 @@ import SwiftData
         }
     }
 
-    /// The whole-trip (pre-paid) expenses' share inside `from...to`, in total and by category.
+    /// The pre-paid expenses' share (flights, lodging, whole-trip) inside `from...to`, in total and by category.
     func prepaid(from: Date, to: Date) -> (total: Double, byCategory: [String: Double]) {
         var byCategory: [String: Double] = [:]
-        for e in members where e.spansTrip {
+        for e in members where e.isPrepaid {
             let v = e.share(of: self, from: from, to: to)
             if v > 0 { byCategory[e.category, default: 0] += v }
         }
