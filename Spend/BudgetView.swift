@@ -40,6 +40,8 @@ struct BudgetView: View {
     @State private var showAdd = false
     @State private var showNewTrip = false
     @State private var showEdit = false
+    @State private var showSaga = false
+    @State private var unlocked = Saga.unlocked
 
     private var profileKey: String { profiles.active(activeID)?.id.uuidString ?? "" }
     private var trips: [Trip] {
@@ -94,6 +96,12 @@ struct BudgetView: View {
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { ProfileMenu() }
+                if unlocked > 0 {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { showSaga = true } label: { Image(systemName: "book.closed.fill") }
+                            .accessibilityLabel(tr(Saga.seriesTitle))
+                    }
+                }
                 if trip != nil { ToolbarItem(placement: .topBarTrailing) { Button("Edit") { showEdit = true } } }
             }
             .overlay(alignment: .bottom) { if trip != nil { AddExpenseButton { showAdd = true } } }
@@ -104,6 +112,8 @@ struct BudgetView: View {
             #endif
             .sheet(isPresented: $showAdd) { EntryView(trip: trip, onSaved: { tripID = $0.persistentModelID }) }
             .sheet(isPresented: $showNewTrip) { TripEditor(trip: nil) }
+            .sheet(isPresented: $showSaga) { SagaLibrary() }
+            .onChange(of: sadOver) { _, _ in unlocked = Saga.unlocked }
             .sheet(isPresented: $showEdit) { if let trip { TripEditor(trip: trip) } }
         }
     }

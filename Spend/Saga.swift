@@ -66,11 +66,34 @@ enum Saga {
             moral: "Everyone overspends. Wisdom is closing the week anyway, and starting the next one a little lighter."),
     ]
 
-    /// The next chapter in order, and its number (1-based). After the last one the saga starts over.
-    static func next() -> (number: Int, chapter: Chapter) {
-        let defaults = UserDefaults.standard
-        let i = defaults.integer(forKey: "sagaNext") % chapters.count
-        defaults.set((i + 1) % chapters.count, forKey: "sagaNext")
+    /// The next chapter in order, and its number (1-based); nil once all ten have been told.
+    static func next(over: Double) -> (number: Int, chapter: Chapter)? {
+        let i = unlocked
+        guard i < chapters.count else { return nil }
+        unlock(i + 1, over: over)
         return (i + 1, chapters[i])
+    }
+
+    /// What the town says when the story has run out and the week is still over budget.
+    static let endingTitle = "Bunchville Is Disappointed"
+    static let ending = "The story is over, and the bananas of Bunchville have nothing left to teach you.\n\nGus put down his monocle. Pip closed the ledger. Mr. Ripley sat up out of his hammock, which is a thing he does for almost nothing. Banny and Nanner stopped arguing, Madame Red took off her silk, and Fernie turned off the grill. The whole town stood in the square beside the fountain and looked at you.\n\nYou went over budget by {amount}, again. They are not angry. Bananas do not get angry; they just go quiet and a little browner. They are disappointed, and a disappointed banana is the saddest fruit there is.\n\nThere are no more chapters. There is only the fountain, and the sentence on it. Eat today. Remember Tuesday."
+
+    /// Chapters seen so far (1...10). Phones that read chapters before this existed are covered by the "next" counter.
+    static var unlocked: Int {
+        let d = UserDefaults.standard
+        return min(chapters.count, max(d.integer(forKey: "sagaUnlocked"), d.integer(forKey: "sagaNext")))
+    }
+
+    private static func unlock(_ number: Int, over: Double) {
+        let d = UserDefaults.standard
+        d.set(max(unlocked, number), forKey: "sagaUnlocked")
+        var amounts = d.dictionary(forKey: "sagaAmounts") as? [String: Double] ?? [:]
+        amounts[String(number)] = over
+        d.set(amounts, forKey: "sagaAmounts")
+    }
+
+    /// How far over budget the week was when the chapter was unlocked, if known.
+    static func amount(for number: Int) -> Double? {
+        (UserDefaults.standard.dictionary(forKey: "sagaAmounts") as? [String: Double])?[String(number)]
     }
 }

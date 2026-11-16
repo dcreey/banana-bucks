@@ -103,55 +103,118 @@ private struct Frown: Shape {
     }
 }
 
+/// One chapter's text, in either language. `over` fills the {amount} moment (nil when it isn't known any more).
+struct ChapterText: View {
+    let number: Int
+    let chapter: Chapter
+    let over: Double?
+    let lang: AppLanguage
+
+    private func t(_ key: String) -> String { Lang.text(key, in: lang) }
+
+    var body: some View {
+        let amount = over.map { usd($0) } ?? t("the amount you went over")
+        VStack(spacing: 14) {
+            Text(t(Saga.seriesTitle).uppercased() + " · " + String(format: t("Chapter %lld of %lld"), number, Saga.chapters.count))
+                .font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.white.opacity(0.55))
+                .multilineTextAlignment(.center).padding(.top, 8)
+            Text(t(chapter.title)).font(.title3.weight(.bold)).foregroundStyle(.white).multilineTextAlignment(.center)
+            if !chapter.previously.isEmpty {
+                Text(t("Previously") + ": " + t(chapter.previously))
+                    .font(.footnote.italic()).foregroundStyle(.white.opacity(0.6)).multilineTextAlignment(.center)
+            }
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(Array(t(chapter.story).replacingOccurrences(of: "{amount}", with: amount).components(separatedBy: "\n\n").enumerated()), id: \.offset) { _, paragraph in
+                    Text(paragraph).font(.body).lineSpacing(4).foregroundStyle(.white.opacity(0.92))
+                }
+            }
+            .padding(.top, 6)
+            Text(t(chapter.moral)).font(.callout.italic().weight(.semibold)).foregroundStyle(Theme.yellow)
+                .multilineTextAlignment(.center).padding(.top, 8)
+        }
+    }
+}
+
+/// Shown instead of a chapter once all ten have been told.
+struct EndingText: View {
+    let over: Double
+    let lang: AppLanguage
+    private func t(_ key: String) -> String { Lang.text(key, in: lang) }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Text(t(Saga.seriesTitle).uppercased()).font(.caption.weight(.semibold)).tracking(1)
+                .foregroundStyle(.white.opacity(0.55)).padding(.top, 8)
+            Text(t(Saga.endingTitle)).font(.title3.weight(.bold)).foregroundStyle(.white).multilineTextAlignment(.center)
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(Array(t(Saga.ending).replacingOccurrences(of: "{amount}", with: usd(over)).components(separatedBy: "\n\n").enumerated()), id: \.offset) { _, p in
+                    Text(p).font(.body).lineSpacing(4).foregroundStyle(.white.opacity(0.92))
+                }
+            }
+            .padding(.top, 6)
+        }
+    }
+}
+
+/// Switches a story between the app's language and the other one.
+struct TranslateButton: View {
+    @Binding var lang: AppLanguage
+    var body: some View {
+        Button { withAnimation { lang = lang.other } } label: {
+            Label(lang.other.label, systemImage: "globe")
+                .font(.footnote.weight(.semibold))
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(Capsule().fill(Color.white.opacity(0.12)))
+                .foregroundStyle(.white)
+        }
+    }
+}
+
 /// The overlay itself: dimmed screen, the banana, how far over, and the next chapter of the saga.
 struct SadBananaStory: View {
     let over: Double
     let onDone: () -> Void
-    @State private var current = Saga.next()
+    @State private var current: (number: Int, chapter: Chapter)?
+    @State private var lang = Lang.current
     @State private var arrived = false
     @State private var typed = ""
     @FocusState private var typing: Bool
 
-    /// What has to be typed to move on, in the app's language.
-    private var phrase: String { tr("I'll do better") }
+    init(over: Double, onDone: @escaping () -> Void) {
+        self.over = over
+        self.onDone = onDone
+        _current = State(initialValue: Saga.next(over: over))
+    }
+
+    /// What has to be typed to move on, in the language being read.
+    private var phrase: String { Lang.text("I'll do better", in: lang) }
 
     /// Capitals, accents, curly quotes and a trailing full stop do not count against the user.
     private func normalized(_ s: String) -> String {
         s.replacingOccurrences(of: "\u{2019}", with: "'")
             .trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters.subtracting(CharacterSet(charactersIn: "'"))))
-            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Lang.locale)
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: lang.locale)
     }
 
     private var confirmed: Bool { normalized(typed) == normalized(phrase) }
 
     var body: some View {
-        let chapter = current.chapter
         ZStack {
             Color(red: 0.07, green: 0.09, blue: 0.15).opacity(0.95).ignoresSafeArea()
             ScrollView {
                 VStack(spacing: 14) {
                     SadBanana().scaleEffect(arrived ? 1 : 0.4).opacity(arrived ? 1 : 0)
-                    Text(tr("Over budget by %@", usd(over)))
+                    Text(String(format: Lang.text("Over budget by %@", in: lang), usd(over)))
                         .font(.title2.weight(.bold)).foregroundStyle(Color(red: 1.0, green: 0.55, blue: 0.5))
-                    Text(tr(Saga.seriesTitle).uppercased() + " · " + tr("Chapter %lld of %lld", current.number, Saga.chapters.count))
-                        .font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.white.opacity(0.55))
-                        .multilineTextAlignment(.center).padding(.top, 8)
-                    Text(tr(chapter.title)).font(.title3.weight(.bold)).foregroundStyle(.white).multilineTextAlignment(.center)
-                    if !chapter.previously.isEmpty {
-                        Text(tr("Previously") + ": " + tr(chapter.previously))
-                            .font(.footnote.italic()).foregroundStyle(.white.opacity(0.6)).multilineTextAlignment(.center)
+                    TranslateButton(lang: $lang)
+                    if let current {
+                        ChapterText(number: current.number, chapter: current.chapter, over: over, lang: lang)
+                    } else {
+                        EndingText(over: over, lang: lang)
                     }
-                    VStack(alignment: .leading, spacing: 14) {
-                        ForEach(Array(tr(chapter.story).replacingOccurrences(of: "{amount}", with: usd(over)).components(separatedBy: "\n\n").enumerated()), id: \.offset) { _, paragraph in
-                            Text(paragraph).font(.body).lineSpacing(4).foregroundStyle(.white.opacity(0.92))
-                        }
-                    }
-                    .padding(.top, 6)
-                    Text(tr(chapter.moral)).font(.callout.italic().weight(.semibold)).foregroundStyle(Theme.yellow)
-                        .multilineTextAlignment(.center).padding(.top, 8)
                     // The way out is at the very end, so the whole story has to be scrolled past to reach it.
                     VStack(spacing: 12) {
-                        Text(tr("To keep going, type: %@", phrase)).font(.footnote).foregroundStyle(.white.opacity(0.7))
+                        Text(String(format: Lang.text("To keep going, type: %@", in: lang), phrase)).font(.footnote).foregroundStyle(.white.opacity(0.7))
                             .multilineTextAlignment(.center)
                         TextField(phrase, text: $typed)
                             .focused($typing)
@@ -162,7 +225,7 @@ struct SadBananaStory: View {
                             .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.1)))
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(confirmed ? Theme.yellow : Color.white.opacity(0.2), lineWidth: 1.5))
                             .foregroundStyle(.white)
-                        Button("Continue") { onDone() }.buttonStyle(YellowButtonStyle()).disabled(!confirmed)
+                        Button(Lang.text("Continue", in: lang)) { onDone() }.buttonStyle(YellowButtonStyle()).disabled(!confirmed)
                     }
                     .padding(.top, 30)
                     Spacer(minLength: 150)       // clears the tab bar and the keyboard
@@ -174,5 +237,60 @@ struct SadBananaStory: View {
         }
         .transition(.opacity)
         .onAppear { withAnimation(.spring(response: 0.7, dampingFraction: 0.55)) { arrived = true } }
+    }
+}
+
+/// Every chapter unlocked so far, to reread any time.
+struct SagaLibrary: View {
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("language") private var language = AppLanguage.es.rawValue
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(0..<Saga.unlocked, id: \.self) { i in
+                        NavigationLink { SagaReader(number: i + 1) } label: {
+                            HStack(spacing: 12) {
+                                Text("\(i + 1)").font(.headline).frame(width: 30, height: 30)
+                                    .background(Circle().fill(Theme.yellow)).foregroundStyle(.black)
+                                Text(tr(Saga.chapters[i].title))
+                            }
+                        }
+                        .listRowBackground(Theme.card)
+                    }
+                } footer: {
+                    Text(tr("%lld of %lld chapters unlocked. A new one unlocks each time you close a week over budget.", Saga.unlocked, Saga.chapters.count))
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(AppBackground())
+            .navigationTitle(tr(Saga.seriesTitle))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
+        }
+    }
+}
+
+/// A chapter on its own page, with the option to read it in the other language.
+struct SagaReader: View {
+    let number: Int
+    @State private var lang = Lang.current
+
+    var body: some View {
+        ZStack {
+            Color(red: 0.07, green: 0.09, blue: 0.15).ignoresSafeArea()
+            ScrollView {
+                VStack(spacing: 14) {
+                    TranslateButton(lang: $lang)
+                    ChapterText(number: number, chapter: Saga.chapters[number - 1], over: Saga.amount(for: number), lang: lang)
+                    Spacer(minLength: 60)
+                }
+                .padding(.horizontal, 24).padding(.top, 16)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarColorScheme(.dark, for: .navigationBar)
     }
 }

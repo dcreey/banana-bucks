@@ -5,6 +5,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String { self == .es ? "Español (México)" : "English" }
     var locale: Locale { Locale(identifier: rawValue) }
+    var other: AppLanguage { self == .es ? .en : .es }
 }
 
 /// Spanish (Mexico) is the default; the choice is stored under "language" and changed in Settings.
@@ -23,6 +24,12 @@ enum Lang {
         let format = bundle(for: current).localizedString(forKey: key, value: key, table: nil)
         return args.isEmpty ? format : String(format: format, locale: locale, arguments: args)
     }
+
+    /// A string in a chosen language, whatever the app is set to (used to read a story in the other language).
+    static func text(_ key: String, in lang: AppLanguage) -> String {
+        bundle(for: lang).localizedString(forKey: key, value: key, table: nil)
+    }
+
 }
 
 func tr(_ key: String, _ args: CVarArg...) -> String {

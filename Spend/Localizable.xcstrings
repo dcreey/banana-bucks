@@ -2481,6 +2481,46 @@
           }
         }
       }
+    },
+    "the amount you went over": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "lo que te pasaste"
+          }
+        }
+      }
+    },
+    "%lld of %lld chapters unlocked. A new one unlocks each time you close a week over budget.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld de %lld capítulos desbloqueados. Se desbloquea uno nuevo cada vez que cierras una semana pasada del presupuesto."
+          }
+        }
+      }
+    },
+    "Bunchville Is Disappointed": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Villa Racimo está decepcionada"
+          }
+        }
+      }
+    },
+    "The story is over, and the bananas of Bunchville have nothing left to teach you.\n\nGus put down his monocle. Pip closed the ledger. Mr. Ripley sat up out of his hammock, which is a thing he does for almost nothing. Banny and Nanner stopped arguing, Madame Red took off her silk, and Fernie turned off the grill. The whole town stood in the square beside the fountain and looked at you.\n\nYou went over budget by {amount}, again. They are not angry. Bananas do not get angry; they just go quiet and a little browner. They are disappointed, and a disappointed banana is the saddest fruit there is.\n\nThere are no more chapters. There is only the fountain, and the sentence on it. Eat today. Remember Tuesday.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La historia terminó, y los plátanos de Villa Racimo ya no tienen nada más que enseñarte.\n\nGus dejó su monóculo. Pip cerró el libro de cuentas. Don Ripley se incorporó de su hamaca, algo que hace casi por nada. Banny y Nanner dejaron de discutir, Madame Red se quitó la seda y Fernie apagó la parrilla. Todo el pueblo se paró en la plaza, junto a la fuente, y te miró.\n\nTe pasaste del presupuesto por {amount}, otra vez. No están enojados. Los plátanos no se enojan; solo se quedan callados y un poco más morenos. Están decepcionados, y un plátano decepcionado es la fruta más triste que existe.\n\nYa no hay más capítulos. Solo queda la fuente y la frase que tiene grabada. Come hoy. Acuérdate del martes."
+          }
+        }
+      }
     }
   }
 }
