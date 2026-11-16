@@ -36,6 +36,7 @@ struct BudgetView: View {
     @AppStorage("language") private var language = AppLanguage.es.rawValue
     @State private var tripID: PersistentIdentifier?
     @State private var rainID = 0
+    @State private var sadOver: Double?
     @State private var showAdd = false
     @State private var showNewTrip = false
     @State private var showEdit = false
@@ -70,7 +71,7 @@ struct BudgetView: View {
                                 .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(14).background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
                         } else {
-                            BudgetProgress(trip: trip, plan: plan, onUnderBudget: { rainID += 1 })
+                            BudgetProgress(trip: trip, plan: plan, onUnderBudget: { rainID += 1 }, onOverBudget: { sadOver = $0 })
                         }
                     } else {
                         VStack(spacing: 14) {
@@ -97,6 +98,10 @@ struct BudgetView: View {
             }
             .overlay(alignment: .bottom) { if trip != nil { AddExpenseButton { showAdd = true } } }
             .overlay { if rainID > 0 { BananaRain().id(rainID) } }
+            .overlay { if let over = sadOver { SadBananaStory(over: over) { withAnimation { sadOver = nil } } } }
+            #if DEBUG
+            .onAppear { if UserDefaults.standard.bool(forKey: "demoSadBanana") { sadOver = 123.45 } }
+            #endif
             .sheet(isPresented: $showAdd) { EntryView(trip: trip, onSaved: { tripID = $0.persistentModelID }) }
             .sheet(isPresented: $showNewTrip) { TripEditor(trip: nil) }
             .sheet(isPresented: $showEdit) { if let trip { TripEditor(trip: trip) } }
@@ -137,10 +142,12 @@ private struct BudgetProgress: View {
     let trip: Trip
     let plan: BudgetPlan
     var onUnderBudget: () -> Void = {}
+    var onOverBudget: (Double) -> Void = { _ in }
     @AppStorage("hidePrepaid") private var hidePrepaid = false
     @State private var scope = ReportScope.week
     @State private var closeNote: String?
     @State private var confirmClose = false
+    @State private var openID: Date?
 
     private var limited: [String] {
         Categories.all.map(\.name).filter { (plan.categories[$0] ?? 0) > 0 && !(hidePrepaid && ["Flights", "Lodging"].contains($0)) }
@@ -179,7 +186,7 @@ private struct BudgetProgress: View {
                             .background(Capsule().fill(Theme.card))
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    NavigationLink { BucketExpensesView(trip: trip, bucket: b, title: label(b)) } label: {
+                    Group {
                         if isCurrent(b) && scope == .week {
                             card(title: label(b), subtitle: tr("This week"), from: b.from, to: b.to, spent: b.total,
                                  byCategory: Dictionary(uniqueKeysWithValues: b.cats.map { ($0.name, $0.total) }),
@@ -198,8 +205,12 @@ private struct BudgetProgress: View {
                                  byCategory: Dictionary(uniqueKeysWithValues: b.cats.map { ($0.name, $0.total) }), chevron: true)
                         }
                     }
-                    .buttonStyle(.plain)
+                    .contentShape(Rectangle())
+                    .onTapGesture { openID = b.id }      // a plain tap gesture, so the Close week button inside still works
                 }
+            }
+            .navigationDestination(isPresented: Binding(get: { openID != nil }, set: { if !$0 { openID = nil } })) {
+                if let b = buckets.first(where: { $0.id == openID }) { BucketExpensesView(trip: trip, bucket: b, title: label(b)) }
             }
         }
     }
@@ -211,6 +222,7 @@ private struct BudgetProgress: View {
             onUnderBudget()
         } else {
             closeNote = plan.monthly > 0 ? tr("Week closed. Over budget this time.") : tr("Set a monthly budget to see how the week went.")
+            if plan.monthly > 0 { onOverBudget(spent - allowed) }
         }
     }
 

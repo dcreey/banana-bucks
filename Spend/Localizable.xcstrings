@@ -2021,6 +2021,326 @@
           }
         }
       }
+    },
+    "I'll do better": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo haré mejor"
+          }
+        }
+      }
+    },
+    "Over budget by %@": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te pasaste del presupuesto por %@"
+          }
+        }
+      }
+    },
+    "The Ant and the Brunch": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La hormiga y el brunch"
+          }
+        }
+      }
+    },
+    "All summer the ant ordered the $19 avocado toast \"for morale\" while the grasshopper quietly bought bananas in bulk. Winter came. The grasshopper had a pantry. The ant had a very nice photo of toast.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo el verano la hormiga pidió el pan con aguacate de $19 \"por el ánimo\" mientras la cigarra compraba plátanos al mayoreo en silencio. Llegó el invierno. La cigarra tenía alacena. La hormiga tenía una foto muy bonita de un pan."
+          }
+        }
+      }
+    },
+    "Toast is not a pension.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un pan con aguacate no es una pensión."
+          }
+        }
+      }
+    },
+    "The Boy Who Cried Sale": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El niño que gritó ¡oferta!"
+          }
+        }
+      }
+    },
+    "A man told the whole village he had saved $40 because the shoes were 20% off. The village believed him, until his bank balance showed up in person, wearing a name tag that said REALITY. He had spent $160 on shoes. There were no bananas that winter, only coupons.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un hombre le dijo a todo el pueblo que se había ahorrado $40 porque los zapatos tenían 20% de descuento. El pueblo le creyó, hasta que su saldo bancario llegó en persona con un gafete que decía REALIDAD. Había gastado $160 en zapatos. Ese invierno no hubo plátanos, solo cupones."
+          }
+        }
+      }
+    },
+    "You didn't save $40. You spent $160.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No ahorraste $40. Gastaste $160."
+          }
+        }
+      }
+    },
+    "The Emperor's New Subscriptions": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las nuevas suscripciones del emperador"
+          }
+        }
+      }
+    },
+    "An emperor paid for fourteen streaming services and watched none of them. His advisers said only the wise could see the shows. When the treasurer finally checked, the throne room was empty and the only thing on every screen was a buffering banana.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un emperador pagaba catorce plataformas de streaming y no veía ninguna. Sus consejeros decían que solo los sabios podían ver los programas. Cuando el tesorero por fin revisó, el salón del trono estaba vacío y lo único en todas las pantallas era un plátano cargando."
+          }
+        }
+      }
+    },
+    "Cancel something. Anything.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancela algo. Lo que sea."
+          }
+        }
+      }
+    },
+    "The Three Little Pigs and the Rent": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los tres cochinitos y la renta"
+          }
+        }
+      }
+    },
+    "The first pig built with straw, the second with sticks, and the third spent his brick money on bananas for everyone at the bar. The wolf huffed, puffed, and politely asked for the first month's rent. No house fell down. They just all had to move in with their mother.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El primer cochinito construyó con paja, el segundo con palitos y el tercero se gastó el dinero de los ladrillos en plátanos para todos en el bar. El lobo resopló, sopló y pidió amablemente el primer mes de renta. Ninguna casa se cayó. Simplemente todos tuvieron que mudarse con su mamá."
+          }
+        }
+      }
+    },
+    "Generosity is lovely. Landlords are patient only until the 1st.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La generosidad es linda. Los caseros solo tienen paciencia hasta el día 1."
+          }
+        }
+      }
+    },
+    "Goldilocks and the Just-Right Budget": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ricitos de Oro y el presupuesto perfecto"
+          }
+        }
+      }
+    },
+    "Goldilocks tried three budgets: too tight, too loose, and one that was apparently just right. She blew through it by Tuesday. The three bears came home to find her weeping into an empty bowl where the bananas used to be.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ricitos de Oro probó tres presupuestos: uno muy apretado, uno muy flojo y uno que era, según parece, perfecto. Se lo acabó el martes. Los tres osos llegaron y la encontraron llorando sobre un plato vacío donde antes había plátanos."
+          }
+        }
+      }
+    },
+    "\"Just right\" expires on Sunday.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo \"perfecto\" caduca el domingo."
+          }
+        }
+      }
+    },
+    "The Little Mermaid's Exchange Rate": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El tipo de cambio de la sirenita"
+          }
+        }
+      }
+    },
+    "She traded her voice for legs, then her legs for a long weekend in Tulum. Now she has neither, and the sea witch sends invoices by conch shell. The only banana she sees these days is the one on the label of someone else's smoothie.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambió su voz por piernas, y luego sus piernas por un fin de semana largo en Tulum. Ahora no tiene ni una ni otra, y la bruja del mar manda facturas por caracola. El único plátano que ve hoy es el de la etiqueta del licuado de alguien más."
+          }
+        }
+      }
+    },
+    "Nobody ever read the terms. Not even underwater.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nadie lee los términos. Ni siquiera bajo el agua."
+          }
+        }
+      }
+    },
+    "Rapunzel's Delivery Fees": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las comisiones de entrega de Rapunzel"
+          }
+        }
+      }
+    },
+    "Rapunzel let down her hair only for deliveries. By Friday the tower had forty-seven tipped drivers, a tip jar full of regret, and a prince at the window asking for just one banana. She had only receipts.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rapunzel soltaba su cabello solo para recibir entregas. Para el viernes la torre había tenido cuarenta y siete repartidores con propina, un frasco de propinas lleno de arrepentimiento y un príncipe en la ventana pidiendo solo un plátano. Ella solo tenía recibos."
+          }
+        }
+      }
+    },
+    "Never let your hair down for a $9 delivery fee.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nunca sueltes el cabello por una comisión de entrega de $9."
+          }
+        }
+      }
+    },
+    "Jack and the Beanstalk, Out of Beans": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jack y los frijoles mágicos, sin frijoles"
+          }
+        }
+      }
+    },
+    "Jack sold the cow for magic beans, then spent the beans on a vacation, then spent the vacation on a second vacation. At the top of the beanstalk lives a giant who only accepts Venmo. Jack still owes him for a banana.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jack vendió la vaca por frijoles mágicos, luego gastó los frijoles en unas vacaciones, y luego gastó las vacaciones en otras vacaciones. En lo alto de la planta vive un gigante que solo acepta transferencias. Jack todavía le debe un plátano."
+          }
+        }
+      }
+    },
+    "The giant always gets paid.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El gigante siempre cobra."
+          }
+        }
+      }
+    },
+    "The Golden Banana": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El plátano de oro"
+          }
+        }
+      }
+    },
+    "A king spent a whole week of gold on a banana made of solid gold. It was magnificent and one hundred percent inedible. The monkeys laughed from the trees, and the king went to bed hungry beside the most expensive fruit in the realm.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un rey gastó el oro de toda una semana en un plátano de oro macizo. Era magnífico y cien por ciento incomible. Los monos se rieron desde los árboles, y el rey se fue a dormir con hambre junto a la fruta más cara del reino."
+          }
+        }
+      }
+    },
+    "Some assets cannot be eaten.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algunos activos no se pueden comer."
+          }
+        }
+      }
+    },
+    "Cinderella and the Statement Credit": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La Cenicienta y el estado de cuenta"
+          }
+        }
+      }
+    },
+    "At midnight the carriage turned back into a pumpkin, the gown back into rags, and the balance stayed exactly as it was. The prince found the glass slipper, and also the receipt for it. Cinderella was last seen negotiating with a monkey for one banana on credit.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A la medianoche la carroza volvió a ser calabaza, el vestido volvió a ser harapos, y el saldo siguió exactamente igual. El príncipe encontró el zapato de cristal, y también el recibo. A la Cenicienta la vieron por última vez negociando con un mono un plátano a crédito."
+          }
+        }
+      }
+    },
+    "The pumpkin comes back. So does the bill.": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La calabaza regresa. La cuenta también."
+          }
+        }
+      }
     }
   }
 }
