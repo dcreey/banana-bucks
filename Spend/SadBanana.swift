@@ -1,57 +1,5 @@
 import SwiftUI
 
-/// What the user sees after closing a week over budget: a very sad banana under a rain cloud, and a short fable about
-/// what happens when there is no money left for bananas.
-struct Parable {
-    let title: String
-    let story: String
-    let moral: String
-
-    /// Ten stories. The text is the English the translations are keyed on.
-    static let all: [Parable] = [
-        Parable(title: "The Ant and the Brunch",
-                story: "All summer the ant ordered the $19 avocado toast \"for morale\" while the grasshopper quietly bought bananas in bulk. Winter came. The grasshopper had a pantry. The ant had a very nice photo of toast.",
-                moral: "Toast is not a pension."),
-        Parable(title: "The Boy Who Cried Sale",
-                story: "A man told the whole village he had saved $40 because the shoes were 20% off. The village believed him, until his bank balance showed up in person, wearing a name tag that said REALITY. He had spent $160 on shoes. There were no bananas that winter, only coupons.",
-                moral: "You didn't save $40. You spent $160."),
-        Parable(title: "The Emperor's New Subscriptions",
-                story: "An emperor paid for fourteen streaming services and watched none of them. His advisers said only the wise could see the shows. When the treasurer finally checked, the throne room was empty and the only thing on every screen was a buffering banana.",
-                moral: "Cancel something. Anything."),
-        Parable(title: "The Three Little Pigs and the Rent",
-                story: "The first pig built with straw, the second with sticks, and the third spent his brick money on bananas for everyone at the bar. The wolf huffed, puffed, and politely asked for the first month's rent. No house fell down. They just all had to move in with their mother.",
-                moral: "Generosity is lovely. Landlords are patient only until the 1st."),
-        Parable(title: "Goldilocks and the Just-Right Budget",
-                story: "Goldilocks tried three budgets: too tight, too loose, and one that was apparently just right. She blew through it by Tuesday. The three bears came home to find her weeping into an empty bowl where the bananas used to be.",
-                moral: "\"Just right\" expires on Sunday."),
-        Parable(title: "The Little Mermaid's Exchange Rate",
-                story: "She traded her voice for legs, then her legs for a long weekend in Tulum. Now she has neither, and the sea witch sends invoices by conch shell. The only banana she sees these days is the one on the label of someone else's smoothie.",
-                moral: "Nobody ever read the terms. Not even underwater."),
-        Parable(title: "Rapunzel's Delivery Fees",
-                story: "Rapunzel let down her hair only for deliveries. By Friday the tower had forty-seven tipped drivers, a tip jar full of regret, and a prince at the window asking for just one banana. She had only receipts.",
-                moral: "Never let your hair down for a $9 delivery fee."),
-        Parable(title: "Jack and the Beanstalk, Out of Beans",
-                story: "Jack sold the cow for magic beans, then spent the beans on a vacation, then spent the vacation on a second vacation. At the top of the beanstalk lives a giant who only accepts Venmo. Jack still owes him for a banana.",
-                moral: "The giant always gets paid."),
-        Parable(title: "The Golden Banana",
-                story: "A king spent a whole week of gold on a banana made of solid gold. It was magnificent and one hundred percent inedible. The monkeys laughed from the trees, and the king went to bed hungry beside the most expensive fruit in the realm.",
-                moral: "Some assets cannot be eaten."),
-        Parable(title: "Cinderella and the Statement Credit",
-                story: "At midnight the carriage turned back into a pumpkin, the gown back into rags, and the balance stayed exactly as it was. The prince found the glass slipper, and also the receipt for it. Cinderella was last seen negotiating with a monkey for one banana on credit.",
-                moral: "The pumpkin comes back. So does the bill."),
-    ]
-
-    /// A story other than the last one shown.
-    static func next() -> Parable {
-        let defaults = UserDefaults.standard
-        let last = defaults.object(forKey: "lastSadStory") as? Int ?? -1
-        var i = Int.random(in: 0..<all.count)
-        if i == last { i = (i + 1) % all.count }
-        defaults.set(i, forKey: "lastSadStory")
-        return all[i]
-    }
-}
-
 /// A banana with drooping eyes and a frown, crying under a small rain cloud.
 struct SadBanana: View {
     var body: some View {
@@ -155,14 +103,15 @@ private struct Frown: Shape {
     }
 }
 
-/// The overlay itself: dimmed screen, the banana, how far over, and a story.
+/// The overlay itself: dimmed screen, the banana, how far over, and the next chapter of the saga.
 struct SadBananaStory: View {
     let over: Double
     let onDone: () -> Void
-    @State private var parable = Parable.next()
+    @State private var current = Saga.next()
     @State private var arrived = false
 
     var body: some View {
+        let chapter = current.chapter
         ZStack {
             Color(red: 0.07, green: 0.09, blue: 0.15).opacity(0.95).ignoresSafeArea()
             ScrollView {
@@ -170,16 +119,32 @@ struct SadBananaStory: View {
                     SadBanana().scaleEffect(arrived ? 1 : 0.4).opacity(arrived ? 1 : 0)
                     Text(tr("Over budget by %@", usd(over)))
                         .font(.title2.weight(.bold)).foregroundStyle(Color(red: 1.0, green: 0.55, blue: 0.5))
-                    Text(tr(parable.title)).font(.headline).foregroundStyle(.white).multilineTextAlignment(.center)
-                        .padding(.top, 6)
-                    Text(tr(parable.story)).font(.body).foregroundStyle(.white.opacity(0.9)).multilineTextAlignment(.leading)
-                    Text(tr(parable.moral)).font(.callout.italic().weight(.semibold)).foregroundStyle(Theme.yellow)
-                        .multilineTextAlignment(.center).padding(.top, 4)
-                    Button("I'll do better") { onDone() }.buttonStyle(YellowButtonStyle()).padding(.top, 14)
+                    Text(tr(Saga.seriesTitle).uppercased() + " · " + tr("Chapter %lld of %lld", current.number, Saga.chapters.count))
+                        .font(.caption.weight(.semibold)).tracking(1).foregroundStyle(.white.opacity(0.55))
+                        .multilineTextAlignment(.center).padding(.top, 8)
+                    Text(tr(chapter.title)).font(.title3.weight(.bold)).foregroundStyle(.white).multilineTextAlignment(.center)
+                    if !chapter.previously.isEmpty {
+                        Text(tr("Previously") + ": " + tr(chapter.previously))
+                            .font(.footnote.italic()).foregroundStyle(.white.opacity(0.6)).multilineTextAlignment(.center)
+                    }
+                    VStack(alignment: .leading, spacing: 14) {
+                        ForEach(Array(tr(chapter.story).components(separatedBy: "\n\n").enumerated()), id: \.offset) { _, paragraph in
+                            Text(paragraph).font(.body).lineSpacing(4).foregroundStyle(.white.opacity(0.92))
+                        }
+                    }
+                    .padding(.top, 6)
+                    Text(tr(chapter.moral)).font(.callout.italic().weight(.semibold)).foregroundStyle(Theme.yellow)
+                        .multilineTextAlignment(.center).padding(.top, 8)
+                    Spacer(minLength: 90)
                 }
-                .padding(.horizontal, 24).padding(.vertical, 40)
+                .padding(.horizontal, 24).padding(.top, 36)
                 .frame(maxWidth: .infinity)
             }
+        }
+        .safeAreaInset(edge: .bottom) {
+            Button("I'll do better") { onDone() }.buttonStyle(YellowButtonStyle())
+                .padding(.vertical, 10).frame(maxWidth: .infinity)
+                .background(Color(red: 0.07, green: 0.09, blue: 0.15).opacity(0.97))
         }
         .transition(.opacity)
         .onAppear { withAnimation(.spring(response: 0.7, dampingFraction: 0.55)) { arrived = true } }
