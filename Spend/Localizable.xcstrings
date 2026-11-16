@@ -2521,6 +2521,46 @@
           }
         }
       }
+    },
+    "%@ went over budget by %@": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ se pasó del presupuesto por %@"
+          }
+        }
+      }
+    },
+    "%@ · %@": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@"
+          }
+        }
+      }
+    },
+    "Weeks closed over budget": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semanas cerradas por encima del presupuesto"
+          }
+        }
+      }
+    },
+    "You": {
+      "localizations": {
+        "es-MX": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tú"
+          }
+        }
+      }
     }
   }
 }

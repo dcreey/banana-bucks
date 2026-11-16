@@ -73,3 +73,10 @@ struct TripSnap: Codable, Hashable {
     var endDate: Date?
     var createdAt: Date
 }
+
+/// A week someone closed over budget on a shared trip.
+struct WeekCloseSnap: Codable, Hashable {
+    var from: Date
+    var to: Date
+    var over: Double
+}

@@ -41,6 +41,7 @@ import SwiftData
 
 extension Notification.Name {
     /// Posted with the `SyncEvent` after a shared-trip change is recorded, so a connected friend gets it right away.
+    static let friendWentOver = Notification.Name("friendWentOver")
     static let syncEventRecorded = Notification.Name("syncEventRecorded")
 }
 
@@ -249,6 +250,53 @@ extension Notification.Name {
              payload: t.budgetJSON.data(using: .utf8))
     }
 
+    // MARK: Weeks closed over budget
+
+    /// A friend's over-budget week that has not been shown to us yet.
+    struct PendingOver: Codable, Hashable {
+        var scope: String
+        var person: String
+        var name: String
+        var over: Double
+        var from: Date
+        var to: Date
+    }
+
+    static var pendingOver: [PendingOver] {
+        get { (defaults.string(forKey: "pendingOver")?.data(using: .utf8)).flatMap { try? JSONDecoder().decode([PendingOver].self, from: $0) } ?? [] }
+        set { defaults.set((try? JSONEncoder().encode(newValue)).flatMap { String(data: $0, encoding: .utf8) }, forKey: "pendingOver") }
+    }
+
+    /// Takes the oldest unseen over-budget week of a friend, if there is one.
+    static func popPendingOver() -> PendingOver? {
+        var all = pendingOver
+        guard !all.isEmpty else { return nil }
+        let first = all.removeFirst()
+        pendingOver = all
+        return first
+    }
+
+    /// Tells everyone on a shared trip that we closed a week over budget.
+    static func announceWeekClose(_ t: Trip, from: Date, to: Date, over: Double) {
+        guard t.isShared, over > 0, let ctx = t.modelContext else { return }
+        let scope = t.id.uuidString
+        let day = ISO8601DateFormatter().string(from: Calendar.current.startOfDay(for: from))
+        let id = "\(scope)|\(day)|\(personID)"
+        let again = events(scope: scope, in: ctx).contains { $0.entity == "weekClose" && $0.entityID == id }
+        emit(ctx, scope: scope, kind: again ? .update : .add, entity: "weekClose", entityID: id,
+             payload: encode(WeekCloseSnap(from: from, to: to, over: over)))
+    }
+
+    /// Every week closed over budget on a trip, newest first, by whom.
+    static func weeksOver(in t: Trip) -> [(who: String, mine: Bool, snap: WeekCloseSnap)] {
+        guard let ctx = t.modelContext else { return [] }
+        let all = events(scope: t.id.uuidString, in: ctx).filter { $0.entity == "weekClose" }
+        return Dictionary(grouping: all, by: \.entityID).values.compactMap { group in
+            guard let win = SyncCore.winner(group), let snap = win.payload.flatMap({ decode(WeekCloseSnap.self, from: $0) }) else { return nil }
+            return (name(for: win.person, stored: win.authorName), win.person == personID, snap)
+        }.sorted { $0.snap.from > $1.snap.from }
+    }
+
     /// Trips we own and have already shared get the budget we had, so friends see it without us touching anything.
     static func seedBudgets(_ ctx: ModelContext) {
         for t in ((try? ctx.fetch(FetchDescriptor<Trip>())) ?? []) where t.cloudRole == "owner" && t.budgetJSON.isEmpty {
@@ -315,6 +363,7 @@ extension Notification.Name {
         var scopes = Set<String>()
         var known: [String: Set<String>] = [:]
         var namedAt: [String: Int] = [:]
+        var pokeOver = false
         for e in incoming where e.author != deviceID {
             if known[e.scope] == nil { known[e.scope] = Set(events(scope: e.scope, in: ctx).map(\.id)) }
             if known[e.scope]!.contains(e.id) { continue }
@@ -323,6 +372,12 @@ extension Notification.Name {
             taken += 1
             defaults.set(max(defaults.integer(forKey: "eventLamport"), e.lamport), forKey: "eventLamport")
             scopes.insert(e.scope)
+            if e.entity == "weekClose", e.kind == .add, e.person != personID, e.time > Date().addingTimeInterval(-7 * 86400),
+               let snap = e.payload.flatMap({ decode(WeekCloseSnap.self, from: $0) }) {
+                pendingOver += [PendingOver(scope: e.scope, person: e.person, name: name(for: e.person, stored: e.authorName),
+                                            over: snap.over, from: snap.from, to: snap.to)]
+                pokeOver = true
+            }
             // A name a person typed beats anything iCloud told us; the newest one wins.
             if !e.authorName.isEmpty, e.person != personID, namedAt[e.person, default: -1] < e.lamport {
                 namedAt[e.person] = e.lamport
@@ -330,6 +385,7 @@ extension Notification.Name {
             }
         }
         try? ctx.save()
+        if pokeOver { NotificationCenter.default.post(name: .friendWentOver, object: nil) }
         for scope in scopes { resolve(scope: scope, zoneOwner: zoneOwner, in: ctx) }
         try? ctx.save()
         return taken

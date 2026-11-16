@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 
 /// A banana with drooping eyes and a frown, crying under a small rain cloud.
 struct SadBanana: View {
@@ -292,5 +293,65 @@ struct SagaReader: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarColorScheme(.dark, for: .navigationBar)
+    }
+}
+
+/// A friend closed a week over budget on a shared trip: the sad banana and who it was.
+struct FriendSadBanana: View {
+    let item: EventLog.PendingOver
+    let tripName: String
+    let onDone: () -> Void
+    @State private var arrived = false
+
+    var body: some View {
+        ZStack {
+            Color(red: 0.07, green: 0.09, blue: 0.15).opacity(0.95).ignoresSafeArea()
+            VStack(spacing: 16) {
+                Spacer()
+                SadBanana().scaleEffect(arrived ? 1 : 0.4).opacity(arrived ? 1 : 0)
+                Text(tr("%@ went over budget by %@", item.name, usd(item.over)))
+                    .font(.title2.weight(.bold)).foregroundStyle(Color(red: 1.0, green: 0.55, blue: 0.5))
+                    .multilineTextAlignment(.center)
+                Text(tr("%@ · %@", tripName, range(item.from, item.to))).font(.subheadline).foregroundStyle(.white.opacity(0.7))
+                Spacer()
+                Button("Continue") { onDone() }.buttonStyle(YellowButtonStyle()).padding(.bottom, 100)
+            }
+            .padding(.horizontal, 24)
+        }
+        .transition(.opacity)
+        .onAppear { withAnimation(.spring(response: 0.7, dampingFraction: 0.55)) { arrived = true } }
+    }
+}
+
+/// The weeks that were closed over budget on a shared trip, by whom.
+struct WeeksOverCard: View {
+    let trip: Trip
+    @Query private var events: [ExpenseEvent]
+
+    init(trip: Trip) {
+        self.trip = trip
+        let id = trip.id.uuidString
+        _events = Query(filter: #Predicate<ExpenseEvent> { $0.scope == id && $0.entityKind == "weekClose" })
+    }
+
+    var body: some View {
+        let rows = events.isEmpty ? [] : EventLog.weeksOver(in: trip)
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Weeks closed over budget", systemImage: "cloud.rain.fill").font(.headline)
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(r.mine ? tr("You") : r.who).font(.subheadline.weight(.semibold))
+                            Text(range(r.snap.from, r.snap.to)).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text(usd(r.snap.over)).font(.subheadline.weight(.bold)).foregroundStyle(Color(red: 1.0, green: 0.55, blue: 0.5))
+                    }
+                }
+            }
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
+        }
     }
 }

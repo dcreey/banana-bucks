@@ -35,6 +35,7 @@ import SwiftData
             event(1, 2, .add, "expense", a.id, a.data),
             event(5, 6, .update, "expense", a.id, a.data),
             event(0, 1, .update, "trip", trip, try? enc.encode(tripSnap)),
+            event(7, 9, .add, "weekClose", "\(trip)|d|_sam", try? enc.encode(WeekCloseSnap(from: day(-7), to: day(-1), over: 87.5))),
             event(6, 8, .update, "budget", trip, try? JSONEncoder().encode(BudgetPlan(monthly: 2000, categories: [:]))),
         ]
         EventLog.apply(events, zoneOwner: "_sam", in: ctx)

@@ -41,6 +41,8 @@ struct BudgetView: View {
     @State private var showNewTrip = false
     @State private var showEdit = false
     @State private var showSaga = false
+    @State private var friendOver: EventLog.PendingOver?
+    @Environment(\.scenePhase) private var scenePhase
     @State private var unlocked = Saga.unlocked
 
     private var profileKey: String { profiles.active(activeID)?.id.uuidString ?? "" }
@@ -74,6 +76,7 @@ struct BudgetView: View {
                                 .padding(14).background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
                         } else {
                             BudgetProgress(trip: trip, plan: plan, onUnderBudget: { rainID += 1 }, onOverBudget: { sadOver = $0 })
+                            if trip.isShared { WeeksOverCard(trip: trip) }
                         }
                     } else {
                         VStack(spacing: 14) {
@@ -106,6 +109,14 @@ struct BudgetView: View {
             }
             .overlay(alignment: .bottom) { if trip != nil { AddExpenseButton { showAdd = true } } }
             .overlay { if rainID > 0 { BananaRain().id(rainID) } }
+            .overlay { if let f = friendOver {
+                FriendSadBanana(item: f, tripName: allTrips.first { $0.id.uuidString == f.scope }?.name ?? "") {
+                    withAnimation { friendOver = nil }; showFriendOver()
+                }
+            } }
+            .onAppear { showFriendOver() }
+            .onChange(of: scenePhase) { _, p in if p == .active { showFriendOver() } }
+            .onReceive(NotificationCenter.default.publisher(for: .friendWentOver)) { _ in showFriendOver() }
             .overlay { if let over = sadOver { SadBananaStory(over: over) { withAnimation { sadOver = nil } } } }
             #if DEBUG
             .onAppear { if UserDefaults.standard.bool(forKey: "demoSadBanana") { sadOver = 123.45 } }
@@ -116,6 +127,12 @@ struct BudgetView: View {
             .onChange(of: sadOver) { _, _ in unlocked = Saga.unlocked }
             .sheet(isPresented: $showEdit) { if let trip { TripEditor(trip: trip) } }
         }
+    }
+
+    /// A friend's over-budget week waiting to be shown, once nothing else is on screen.
+    private func showFriendOver() {
+        guard friendOver == nil, sadOver == nil, !showAdd, !showEdit, !showSaga, let next = EventLog.popPendingOver() else { return }
+        withAnimation { friendOver = next }
     }
 
     private func tripMenu(_ current: Trip) -> some View {
@@ -232,7 +249,10 @@ private struct BudgetProgress: View {
             onUnderBudget()
         } else {
             closeNote = plan.monthly > 0 ? tr("Week closed. Over budget this time.") : tr("Set a monthly budget to see how the week went.")
-            if plan.monthly > 0 { onOverBudget(spent - allowed) }
+            if plan.monthly > 0 {
+                EventLog.announceWeekClose(trip, from: week.from, to: week.to, over: spent - allowed)
+                onOverBudget(spent - allowed)
+            }
         }
     }
 
