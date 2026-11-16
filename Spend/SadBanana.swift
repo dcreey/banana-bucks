@@ -109,6 +109,20 @@ struct SadBananaStory: View {
     let onDone: () -> Void
     @State private var current = Saga.next()
     @State private var arrived = false
+    @State private var typed = ""
+    @FocusState private var typing: Bool
+
+    /// What has to be typed to move on, in the app's language.
+    private var phrase: String { tr("I'll do better") }
+
+    /// Capitals, accents, curly quotes and a trailing full stop do not count against the user.
+    private func normalized(_ s: String) -> String {
+        s.replacingOccurrences(of: "\u{2019}", with: "'")
+            .trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters.subtracting(CharacterSet(charactersIn: "'"))))
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Lang.locale)
+    }
+
+    private var confirmed: Bool { normalized(typed) == normalized(phrase) }
 
     var body: some View {
         let chapter = current.chapter
@@ -128,23 +142,35 @@ struct SadBananaStory: View {
                             .font(.footnote.italic()).foregroundStyle(.white.opacity(0.6)).multilineTextAlignment(.center)
                     }
                     VStack(alignment: .leading, spacing: 14) {
-                        ForEach(Array(tr(chapter.story).components(separatedBy: "\n\n").enumerated()), id: \.offset) { _, paragraph in
+                        ForEach(Array(tr(chapter.story).replacingOccurrences(of: "{amount}", with: usd(over)).components(separatedBy: "\n\n").enumerated()), id: \.offset) { _, paragraph in
                             Text(paragraph).font(.body).lineSpacing(4).foregroundStyle(.white.opacity(0.92))
                         }
                     }
                     .padding(.top, 6)
                     Text(tr(chapter.moral)).font(.callout.italic().weight(.semibold)).foregroundStyle(Theme.yellow)
                         .multilineTextAlignment(.center).padding(.top, 8)
-                    Spacer(minLength: 90)
+                    // The way out is at the very end, so the whole story has to be scrolled past to reach it.
+                    VStack(spacing: 12) {
+                        Text(tr("To keep going, type: %@", phrase)).font(.footnote).foregroundStyle(.white.opacity(0.7))
+                            .multilineTextAlignment(.center)
+                        TextField(phrase, text: $typed)
+                            .focused($typing)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .submitLabel(.done)
+                            .multilineTextAlignment(.center)
+                            .padding(14)
+                            .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.1)))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(confirmed ? Theme.yellow : Color.white.opacity(0.2), lineWidth: 1.5))
+                            .foregroundStyle(.white)
+                        Button("Continue") { onDone() }.buttonStyle(YellowButtonStyle()).disabled(!confirmed)
+                    }
+                    .padding(.top, 30)
+                    Spacer(minLength: 150)       // clears the tab bar and the keyboard
                 }
                 .padding(.horizontal, 24).padding(.top, 36)
                 .frame(maxWidth: .infinity)
             }
-        }
-        .safeAreaInset(edge: .bottom) {
-            Button("I'll do better") { onDone() }.buttonStyle(YellowButtonStyle())
-                .padding(.vertical, 10).frame(maxWidth: .infinity)
-                .background(Color(red: 0.07, green: 0.09, blue: 0.15).opacity(0.97))
+            .scrollDismissesKeyboard(.interactively)
         }
         .transition(.opacity)
         .onAppear { withAnimation(.spring(response: 0.7, dampingFraction: 0.55)) { arrived = true } }
