@@ -32,6 +32,7 @@ import UIKit
     func start(_ ctx: ModelContext) async {
         self.ctx = ctx
         guard !started else { return }
+        EventLog.reapplySharedTrips(in: ctx)
         let c = container
         do {
             let account = try await c.accountStatus()

@@ -534,6 +534,7 @@ extension Notification.Name {
         }
         guard let trip else { return }
         if let win = SyncCore.winner(tripEvents), win.author != deviceID { applyTrip(win, to: trip) }
+        applyPlaces(tripEvents, to: trip)
         if let win = SyncCore.winner(all.filter { $0.entity == "budget" }), win.author != deviceID,
            let json = win.payload.flatMap({ String(data: $0, encoding: .utf8) }), trip.budgetJSON != json {
             trip.budgetJSON = json
@@ -544,12 +545,33 @@ extension Notification.Name {
         }
     }
 
+    /// At launch: re-reads every shared trip's details from the events already on this phone. A phone that received
+    /// an update on an older build kept the event but couldn't read newer fields (such as places); after updating,
+    /// this picks them up without waiting for the trip to change again.
+    static func reapplySharedTrips(in ctx: ModelContext) {
+        for trip in ((try? ctx.fetch(FetchDescriptor<Trip>())) ?? []) where trip.isShared {
+            let tripEvents = events(scope: trip.id.uuidString, in: ctx).filter { $0.entity == "trip" }
+            if let win = SyncCore.winner(tripEvents), win.author != deviceID { applyTrip(win, to: trip) }
+            applyPlaces(tripEvents, to: trip)
+        }
+        try? ctx.save()
+    }
+
     private static func applyTrip(_ ev: SyncEvent, to trip: Trip) {
         guard let snap = ev.payload.flatMap({ decode(TripSnap.self, from: $0) }) else { return }
         trip.name = snap.name
         trip.startDate = Calendar.current.startOfDay(for: snap.startDate)
         trip.endDate = snap.endDate.map { Calendar.current.startOfDay(for: $0) }
-        if let places = snap.places { trip.places = places }      // older builds send none; keep ours
+    }
+
+    /// A trip's places come from the newest trip update that carries them: updates from older builds have none, and
+    /// must not hide places someone added on a newer one.
+    private static func applyPlaces(_ tripEvents: [SyncEvent], to trip: Trip) {
+        let withPlaces = tripEvents.filter { $0.kind != .delete && $0.payload.flatMap { decode(TripSnap.self, from: $0) }?.places != nil }
+        guard let win = SyncCore.winner(withPlaces), win.author != deviceID,
+              let places = win.payload.flatMap({ decode(TripSnap.self, from: $0) })?.places,
+              trip.places.map(\.id) != places.map(\.id) else { return }
+        trip.places = places
     }
 
     private static func applyExpense(_ ev: SyncEvent, trip: Trip, in ctx: ModelContext) {
