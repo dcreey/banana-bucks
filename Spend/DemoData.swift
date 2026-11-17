@@ -22,7 +22,10 @@ import SwiftData
                       time: Date(), authorName: UserDefaults.standard.bool(forKey: "demoNoName") ? "" : "Sam", payload: payload, person: "_sam")
         }
         let a = expense("Sam ramen", 18, day(0)), b = expense("Sam hostel", 40, day(-1)), c = expense("Sam taxi (deleted)", 9, day(0))
-        let tripSnap = TripSnap(id: trip, name: "Kyoto", startDate: day(-3), endDate: day(3), createdAt: Date())
+        let tripSnap = TripSnap(id: trip, name: "Kyoto", startDate: day(-3), endDate: day(3), createdAt: Date(),
+                                places: [TripPlace(name: "Kyoto", detail: "Japan")])
+        let ymd = { (d: Date) in let c = Calendar.current.dateComponents([.year, .month, .day], from: d)
+                    return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0) }
         var late: [SyncEvent] = []
         if UserDefaults.standard.bool(forKey: "demoLateName") {      // one later event that carries the name
             late = [SyncEvent(author: friend, seq: 6, lamport: 7, scope: trip, kind: .update, entity: "expense", entityID: a.id,
@@ -35,11 +38,19 @@ import SwiftData
             event(1, 2, .add, "expense", a.id, a.data),
             event(5, 6, .update, "expense", a.id, a.data),
             event(0, 1, .update, "trip", trip, try? enc.encode(tripSnap)),
-            event(7, 9, .add, "weekClose", "\(trip)|d|_sam", try? enc.encode(WeekCloseSnap(from: day(-7), to: day(-1), over: 87.5))),
             event(6, 8, .update, "budget", trip, try? JSONEncoder().encode(BudgetPlan(monthly: 2000, categories: [:]))),
         ]
         EventLog.apply(events, zoneOwner: "_sam", in: ctx)
         EventLog.apply(events, zoneOwner: "_sam", in: ctx)      // delivered twice: nothing may change
+        // Sam closes a week after we joined: it pops up. (Weeks closed before we joined only go in the book.)
+        let close = SyncEvent(author: friend, seq: 7, lamport: 9, scope: trip, kind: .add, entity: "weekClose",
+                              entityID: "\(trip)|\(ymd(day(-10)))", time: Date().addingTimeInterval(1), authorName: "Sam",
+                              payload: try? enc.encode(WeekCloseSnap(from: day(-10), to: day(-4), over: 87.5,
+                                  history: PlaceHistory(place: "Kyoto", en: "In 1467 the Ōnin War destroyed much of the city.",
+                                                        es: "En 1467 la guerra de Ōnin destruyó gran parte de la ciudad.",
+                                                        urlEN: "https://en.wikipedia.org/wiki/Kyoto", urlES: "https://es.wikipedia.org/wiki/Kioto"))),
+                              person: "_sam")
+        EventLog.apply([close], zoneOwner: "_sam", in: ctx)
         if UserDefaults.standard.bool(forKey: "demoICloudName") { EventLog.personNames = ["_sam": "Sam Rivera"] }
     }
 

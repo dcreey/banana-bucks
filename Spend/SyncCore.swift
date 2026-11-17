@@ -72,6 +72,27 @@ struct TripSnap: Codable, Hashable {
     var startDate: Date
     var endDate: Date?
     var createdAt: Date
+    /// Where the trip goes. Nil from phones on builds before places existed, which must not wipe the list.
+    var places: [TripPlace]? = nil
+}
+
+/// A place on a trip: a city, state or country, with its Wikipedia article titles once found.
+struct TripPlace: Codable, Hashable, Identifiable {
+    var id: String = UUID().uuidString
+    var name: String
+    /// The rest of the place's address, e.g. "Japan" for Kyoto or "Oregon, United States" for Portland.
+    var detail: String
+    var wikiEN: String? = nil
+    var wikiES: String? = nil
+}
+
+/// A short passage of real history about one of a trip's places, in both languages, from Wikipedia.
+struct PlaceHistory: Codable, Hashable {
+    var place: String
+    var en: String?
+    var es: String?
+    var urlEN: String?
+    var urlES: String?
 }
 
 /// A week someone closed over budget on a shared trip.
@@ -79,4 +100,6 @@ struct WeekCloseSnap: Codable, Hashable {
     var from: Date
     var to: Date
     var over: Double
+    /// The history passage told with this week's story. Nil when none could be fetched, or from older builds.
+    var history: PlaceHistory? = nil
 }

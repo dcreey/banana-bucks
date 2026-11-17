@@ -138,7 +138,7 @@ extension Notification.Name {
     }
 
     static func snapshot(_ t: Trip) -> TripSnap {
-        TripSnap(id: t.id.uuidString, name: t.name, startDate: t.start, endDate: t.endDate, createdAt: t.createdAt)
+        TripSnap(id: t.id.uuidString, name: t.name, startDate: t.start, endDate: t.endDate, createdAt: t.createdAt, places: t.places)
     }
 
     // MARK: Lookup
@@ -260,6 +260,8 @@ extension Notification.Name {
         var over: Double
         var from: Date
         var to: Date
+        /// The week's key, to find its story. Nil on items queued by older builds.
+        var key: String? = nil
     }
 
     static var pendingOver: [PendingOver] {
@@ -276,15 +278,122 @@ extension Notification.Name {
         return first
     }
 
-    /// Tells everyone on a shared trip that we closed a week over budget.
-    static func announceWeekClose(_ t: Trip, from: Date, to: Date, over: Double) {
-        guard t.isShared, over > 0, let ctx = t.modelContext else { return }
-        let scope = t.id.uuidString
-        let day = ISO8601DateFormatter().string(from: Calendar.current.startOfDay(for: from))
-        let id = "\(scope)|\(day)|\(personID)"
-        let again = events(scope: scope, in: ctx).contains { $0.entity == "weekClose" && $0.entityID == id }
-        emit(ctx, scope: scope, kind: again ? .update : .add, entity: "weekClose", entityID: id,
-             payload: encode(WeekCloseSnap(from: from, to: to, over: over)))
+    /// Lines up a week's story to pop up. Only the newest week per trip waits here; older ones are just in the library.
+    static func queueStory(_ p: PendingOver) {
+        var all = pendingOver
+        if let i = all.firstIndex(where: { $0.scope == p.scope && $0.key != nil }) {
+            guard p.from > all[i].from else { return }
+            all.remove(at: i)
+        }
+        pendingOver = all + [p]
+    }
+
+    /// Week keys ("tripID|first day") this phone has already settled, so a week is only ever closed once per phone.
+    static var handledWeeks: Set<String> {
+        get { Set(defaults.stringArray(forKey: "handledWeeks") ?? []) }
+        set { defaults.set(Array(newValue), forKey: "handledWeeks") }
+    }
+
+    static func weekKey(_ t: Trip, from: Date) -> String {
+        let d = Calendar.current.dateComponents([.year, .month, .day], from: from)
+        // The calendar date, not an instant, so phones in different time zones agree on the key.
+        return "\(t.id.uuidString)|" + String(format: "%04d-%02d-%02d", d.year ?? 0, d.month ?? 0, d.day ?? 0)
+    }
+
+    /// Weeks whose story has already been told on this phone; reopening and closing again never tells it twice.
+    static var toldWeeks: Set<String> {
+        get { Set(defaults.stringArray(forKey: "toldWeeks") ?? []) }
+        set { defaults.set(Array(newValue), forKey: "toldWeeks") }
+    }
+
+    /// Weeks being closed right now (fetching their history passage), so a second tap or the auto-close can't close them twice.
+    private static var closing: Set<String> = []
+    static func isClosing(_ key: String) -> Bool { closing.contains(key) }
+    /// Trips whose finished weeks are being closed right now, so two passes never run at once.
+    static var backfilling: Set<UUID> = []
+
+    /// True while the week is closed, by anyone on the trip (the newest word on it wins), or is being closed now.
+    static func isWeekClosed(_ t: Trip, key: String) -> Bool {
+        if closing.contains(key) { return true }
+        if let ctx = t.modelContext {
+            let group = events(scope: t.id.uuidString, in: ctx).filter { $0.entity == "weekClose" && $0.entityID == key }
+            if let win = SyncCore.winner(group) {
+                if win.kind == .delete { handledWeeks.remove(key); return false }
+                handledWeeks.insert(key); return true
+            }
+        }
+        return handledWeeks.contains(key)
+    }
+
+    /// Every closed week on a trip and what was recorded with it, oldest first. Ordered by the week's own dates (the key
+    /// breaks ties), so every phone puts them in the same order.
+    static func closedWeeks(in t: Trip) -> [(key: String, snap: WeekCloseSnap)] {
+        guard let ctx = t.modelContext else { return [] }
+        let all = events(scope: t.id.uuidString, in: ctx).filter { $0.entity == "weekClose" }
+        return Dictionary(grouping: all, by: \.entityID).compactMap { key, group -> (key: String, snap: WeekCloseSnap)? in
+            guard let win = SyncCore.winner(group), win.kind != .delete,
+                  let snap = win.payload.flatMap({ decode(WeekCloseSnap.self, from: $0) }) else { return nil }
+            return (key, snap)
+        }
+        .sorted { ($0.snap.from, $0.key) < ($1.snap.from, $1.key) }
+    }
+
+    /// Closes a week: fetches a passage of real history about one of the trip's places (briefly; without a connection the
+    /// week closes without one), records the close once on the trip (shared with everyone on a shared trip), and lines up
+    /// its story here: rain and a happy banana under budget, a sad banana over. A week's story is told once per phone, and
+    /// only when `announce` is set; otherwise it goes straight into the trip's library.
+    static func closeWeek(_ t: Trip, key: String, from: Date, to: Date, over: Double, announce: Bool = true) async {
+        guard !isWeekClosed(t, key: key) else { return }      // also true while it is being closed
+        closing.insert(key)
+        defer { closing.remove(key) }
+        let earlier = closedWeeks(in: t)
+        let history = await PlaceStories.passage(for: t.places, week: earlier.count, seed: key,
+                                                 avoid: Set(earlier.compactMap { $0.snap.history?.en ?? $0.snap.history?.es }))
+        guard let ctx = t.modelContext, !t.isDeleted else { return }
+        handledWeeks.insert(key)
+        emit(ctx, scope: t.id.uuidString, kind: .add, entity: "weekClose", entityID: key,
+             payload: encode(WeekCloseSnap(from: from, to: to, over: over, history: history)))
+        if !toldWeeks.contains(key) {
+            toldWeeks.insert(key)
+            if announce {
+                queueStory(PendingOver(scope: t.id.uuidString, person: personID, name: "", over: over, from: from, to: to, key: key))
+                NotificationCenter.default.post(name: .friendWentOver, object: nil)
+            }
+        }
+    }
+
+    /// Adds real history to a trip's closed weeks that were closed without any, for when places are added to a trip
+    /// later. Oldest first; weeks that already have a passage keep it, and nothing else about a week changes. The
+    /// update is shared like the close itself, so everyone on the trip reads the same passages. No pop-ups.
+    static func fillHistory(_ t: Trip) async {
+        guard !t.places.isEmpty, !fillingHistory.contains(t.id) else { return }
+        fillingHistory.insert(t.id)
+        defer { fillingHistory.remove(t.id) }
+        for (i, week) in closedWeeks(in: t).enumerated() where week.snap.history == nil {
+            let told = Set(closedWeeks(in: t).compactMap { $0.snap.history?.en ?? $0.snap.history?.es })
+            guard let history = await PlaceStories.passage(for: t.places, week: i, seed: week.key, avoid: told) else { continue }
+            // Re-read the week after the fetch: it may have been reopened, or filled by someone else, meanwhile.
+            guard let ctx = t.modelContext, !t.isDeleted,
+                  let now = closedWeeks(in: t).first(where: { $0.key == week.key }), now.snap.history == nil else { continue }
+            var snap = now.snap
+            snap.history = history
+            emit(ctx, scope: t.id.uuidString, kind: .update, entity: "weekClose", entityID: week.key, payload: encode(snap))
+        }
+    }
+    private static var fillingHistory: Set<UUID> = []
+
+    /// Takes a close back. Only offered until the week ends, after which it closes itself for good.
+    static func reopenWeek(_ t: Trip, key: String) {
+        handledWeeks.remove(key)
+        if let ctx = t.modelContext {
+            emit(ctx, scope: t.id.uuidString, kind: .delete, entity: "weekClose", entityID: key, payload: nil)
+        }
+    }
+
+    /// When this phone joined each trip shared with it. Weeks closed before then are in the book but don't pop up.
+    private static var joinedAt: [String: Double] {
+        get { defaults.dictionary(forKey: "tripJoinedAt") as? [String: Double] ?? [:] }
+        set { defaults.set(newValue, forKey: "tripJoinedAt") }
     }
 
     /// Every week closed over budget on a trip, newest first, by whom.
@@ -292,7 +401,7 @@ extension Notification.Name {
         guard let ctx = t.modelContext else { return [] }
         let all = events(scope: t.id.uuidString, in: ctx).filter { $0.entity == "weekClose" }
         return Dictionary(grouping: all, by: \.entityID).values.compactMap { group in
-            guard let win = SyncCore.winner(group), let snap = win.payload.flatMap({ decode(WeekCloseSnap.self, from: $0) }) else { return nil }
+            guard let win = SyncCore.winner(group), win.kind != .delete, let snap = win.payload.flatMap({ decode(WeekCloseSnap.self, from: $0) }), snap.over > 0 else { return nil }
             return (name(for: win.person, stored: win.authorName), win.person == personID, snap)
         }.sorted { $0.snap.from > $1.snap.from }
     }
@@ -364,6 +473,7 @@ extension Notification.Name {
         var known: [String: Set<String>] = [:]
         var namedAt: [String: Int] = [:]
         var pokeOver = false
+        let knownTrips = Set(((try? ctx.fetch(FetchDescriptor<Trip>())) ?? []).map(\.id.uuidString))
         for e in incoming where e.author != deviceID {
             if known[e.scope] == nil { known[e.scope] = Set(events(scope: e.scope, in: ctx).map(\.id)) }
             if known[e.scope]!.contains(e.id) { continue }
@@ -372,11 +482,21 @@ extension Notification.Name {
             taken += 1
             defaults.set(max(defaults.integer(forKey: "eventLamport"), e.lamport), forKey: "eventLamport")
             scopes.insert(e.scope)
-            if e.entity == "weekClose", e.kind == .add, e.person != personID, e.time > Date().addingTimeInterval(-7 * 86400),
-               let snap = e.payload.flatMap({ decode(WeekCloseSnap.self, from: $0) }) {
-                pendingOver += [PendingOver(scope: e.scope, person: e.person, name: name(for: e.person, stored: e.authorName),
-                                            over: snap.over, from: snap.from, to: snap.to)]
-                pokeOver = true
+            if e.entity == "weekClose" {
+                if e.kind == .delete { handledWeeks.remove(e.entityID) }
+                else if !handledWeeks.contains(e.entityID), let snap = e.payload.flatMap({ decode(WeekCloseSnap.self, from: $0) }) {
+                    handledWeeks.insert(e.entityID)
+                    // A trip we are only now joining, or a week closed before we joined: in the book, but no pop-up.
+                    let joining = !knownTrips.contains(e.scope) || e.time.timeIntervalSince1970 < (joinedAt[e.scope] ?? 0)
+                    if !toldWeeks.contains(e.entityID) {
+                        toldWeeks.insert(e.entityID)
+                        if !joining, e.time > Date().addingTimeInterval(-7 * 86400) {
+                            queueStory(PendingOver(scope: e.scope, person: e.person, name: name(for: e.person, stored: e.authorName),
+                                                   over: snap.over, from: snap.from, to: snap.to, key: e.entityID))
+                            pokeOver = true
+                        }
+                    }
+                }
             }
             // A name a person typed beats anything iCloud told us; the newest one wins.
             if !e.authorName.isEmpty, e.person != personID, namedAt[e.person, default: -1] < e.lamport {
@@ -404,6 +524,7 @@ extension Notification.Name {
             t.createdAt = snap.createdAt
             t.cloudRole = "participant"
             t.cloudZoneOwner = zoneOwner
+            joinedAt[scope] = Date().timeIntervalSince1970
             let profiles = (try? ctx.fetch(FetchDescriptor<Profile>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
             t.profile = profiles.active(defaults.string(forKey: "activeProfile") ?? "")
             ctx.insert(t)
@@ -428,6 +549,7 @@ extension Notification.Name {
         trip.name = snap.name
         trip.startDate = Calendar.current.startOfDay(for: snap.startDate)
         trip.endDate = snap.endDate.map { Calendar.current.startOfDay(for: $0) }
+        if let places = snap.places { trip.places = places }      // older builds send none; keep ours
     }
 
     private static func applyExpense(_ ev: SyncEvent, trip: Trip, in ctx: ModelContext) {

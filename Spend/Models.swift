@@ -100,6 +100,12 @@ import SwiftData
         budgetJSON.isEmpty ? nil : budgetJSON.data(using: .utf8).flatMap { try? JSONDecoder().decode(BudgetPlan.self, from: $0) }
     }
     var usesTripPlan: Bool { isShared || !budgetJSON.isEmpty }
+    /// Where the trip goes (JSON of `[TripPlace]`), shared with everyone on the trip. Its stories tell their history.
+    var placesJSON: String = ""
+    var places: [TripPlace] {
+        get { placesJSON.data(using: .utf8).flatMap { try? JSONDecoder().decode([TripPlace].self, from: $0) } ?? [] }
+        set { placesJSON = (try? JSONEncoder().encode(newValue)).flatMap { String(data: $0, encoding: .utf8) } ?? "" }
+    }
 
     init(name: String, start: Date, end: Date?) {
         self.name = name

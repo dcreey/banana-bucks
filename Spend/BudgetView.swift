@@ -36,14 +36,13 @@ struct BudgetView: View {
     @AppStorage("language") private var language = AppLanguage.es.rawValue
     @State private var tripID: PersistentIdentifier?
     @State private var rainID = 0
-    @State private var sadOver: Double?
+    @State private var story: SagaEntry?
+    @State private var waiting = false
     @State private var showAdd = false
     @State private var showNewTrip = false
     @State private var showEdit = false
     @State private var showSaga = false
-    @State private var friendOver: EventLog.PendingOver?
     @Environment(\.scenePhase) private var scenePhase
-    @State private var unlocked = Saga.unlocked
 
     private var profileKey: String { profiles.active(activeID)?.id.uuidString ?? "" }
     private var trips: [Trip] {
@@ -75,7 +74,7 @@ struct BudgetView: View {
                                 .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(14).background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
                         } else {
-                            BudgetProgress(trip: trip, plan: plan, onUnderBudget: { rainID += 1 }, onOverBudget: { sadOver = $0 })
+                            BudgetProgress(trip: trip, plan: plan)
                             if trip.isShared { WeeksOverCard(trip: trip) }
                         }
                     } else {
@@ -99,40 +98,59 @@ struct BudgetView: View {
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { ProfileMenu() }
-                if unlocked > 0 {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { showSaga = true } label: { Image(systemName: "book.closed.fill") }
-                            .accessibilityLabel(tr(Saga.seriesTitle))
-                    }
+                if let trip {
+                    ToolbarItem(placement: .topBarTrailing) { SagaBookButton(trip: trip) { showSaga = true } }
                 }
                 if trip != nil { ToolbarItem(placement: .topBarTrailing) { Button("Edit") { showEdit = true } } }
             }
             .overlay(alignment: .bottom) { if trip != nil { AddExpenseButton { showAdd = true } } }
             .overlay { if rainID > 0 { BananaRain().id(rainID) } }
-            .overlay { if let f = friendOver {
-                FriendSadBanana(item: f, tripName: allTrips.first { $0.id.uuidString == f.scope }?.name ?? "") {
-                    withAnimation { friendOver = nil }; showFriendOver()
-                }
-            } }
             .onAppear { showFriendOver() }
             .onChange(of: scenePhase) { _, p in if p == .active { showFriendOver() } }
             .onReceive(NotificationCenter.default.publisher(for: .friendWentOver)) { _ in showFriendOver() }
-            .overlay { if let over = sadOver { SadBananaStory(over: over) { withAnimation { sadOver = nil } } } }
+            .overlay { if let e = story { BananaStory(entry: e) { withAnimation { story = nil } } } }
             #if DEBUG
-            .onAppear { if UserDefaults.standard.bool(forKey: "demoSadBanana") { sadOver = 123.45 } }
+            .onAppear {
+                if UserDefaults.standard.bool(forKey: "demoSadBanana") { EventLog.pendingOver += [EventLog.PendingOver(scope: "", person: "", name: "", over: 123.45, from: Date(), to: Date())] }
+                if UserDefaults.standard.bool(forKey: "demoHappyBanana") { EventLog.pendingOver += [EventLog.PendingOver(scope: "", person: "", name: "", over: -64.2, from: Date(), to: Date())] }
+                showFriendOver()
+            }
             #endif
             .sheet(isPresented: $showAdd) { EntryView(trip: trip, onSaved: { tripID = $0.persistentModelID }) }
             .sheet(isPresented: $showNewTrip) { TripEditor(trip: nil) }
-            .sheet(isPresented: $showSaga) { SagaLibrary() }
-            .onChange(of: sadOver) { _, _ in unlocked = Saga.unlocked }
+            .sheet(isPresented: $showSaga) { if let trip { SagaLibrary(trip: trip) } }
+            .onChange(of: story) { _, now in if now == nil { showFriendOver() } }
             .sheet(isPresented: $showEdit) { if let trip { TripEditor(trip: trip) } }
         }
     }
 
-    /// A friend's over-budget week waiting to be shown, once nothing else is on screen.
+    /// The next closed week whose story hasn't been shown on this phone, once nothing else is on screen. Its story is the
+    /// one worked out from the trip's record, so it matches what everyone else on the trip sees.
     private func showFriendOver() {
-        guard friendOver == nil, sadOver == nil, !showAdd, !showEdit, !showSaga, let next = EventLog.popPendingOver() else { return }
-        withAnimation { friendOver = next }
+        guard story == nil, !waiting, !showAdd, !showEdit, !showSaga, let next = EventLog.popPendingOver() else { return }
+        let entry: SagaEntry
+        if let key = next.key {
+            guard let t = allTrips.first(where: { $0.id.uuidString == next.scope }),
+                  let found = Saga.entries(for: t).first(where: { $0.key == key }) else { return showFriendOver() }  // undone since
+            entry = found
+        } else {
+            // Queued by an older build (or a debug flag): no record to read, so tell the first chapter of its run.
+            let good = next.over <= 0
+            entry = SagaEntry(key: "pending", outcome: good ? .good : .over, number: 1, amount: abs(next.over),
+                              from: next.from, to: next.to, before: 0, after: good ? 1 : -1, history: nil)
+        }
+        if entry.outcome == .over {
+            withAnimation { story = entry }
+        } else {
+            // Under budget: the bananas rain first, then the happy banana and its story.
+            waiting = true
+            rainID += 1
+            Task {
+                try? await Task.sleep(for: .seconds(4))
+                waiting = false
+                withAnimation { story = entry }
+            }
+        }
     }
 
     private func tripMenu(_ current: Trip) -> some View {
@@ -168,12 +186,11 @@ struct BudgetView: View {
 private struct BudgetProgress: View {
     let trip: Trip
     let plan: BudgetPlan
-    var onUnderBudget: () -> Void = {}
-    var onOverBudget: (Double) -> Void = { _ in }
     @AppStorage("hidePrepaid") private var hidePrepaid = false
     @State private var scope = ReportScope.week
-    @State private var closeNote: String?
+    @Environment(\.scenePhase) private var scenePhase
     @State private var confirmClose = false
+    @State private var tick = 0
     @State private var openID: Date?
 
     private var limited: [String] {
@@ -213,46 +230,76 @@ private struct BudgetProgress: View {
                             .background(Capsule().fill(Theme.card))
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    Group {
-                        if isCurrent(b) && scope == .week {
-                            card(title: label(b), subtitle: tr("This week"), from: b.from, to: b.to, spent: b.total,
-                                 byCategory: Dictionary(uniqueKeysWithValues: b.cats.map { ($0.name, $0.total) }),
-                                 note: closeNote,
-                                 accessory: AnyView(Button { confirmClose = true } label: {
-                                     Label("Close week", systemImage: "checkmark.circle.fill").font(.caption.weight(.semibold))
-                                         .padding(.horizontal, 10).padding(.vertical, 5)
-                                         .background(Capsule().fill(Theme.accent)).foregroundStyle(Theme.deepGreen)
-                                 }.buttonStyle(.plain)), chevron: true)
-                                .confirmationDialog("Are you ready to close this week's budget?", isPresented: $confirmClose, titleVisibility: .visible) {
-                                    Button("Close week") { closeWeek(b) }
-                                    Button("Not yet", role: .cancel) {}
-                                } message: { Text("Make sure you've recorded all of this week's expenses first.") }
-                        } else {
-                            card(title: label(b), subtitle: isCurrent(b) ? tr("This month") : tr("Past"), from: b.from, to: b.to, spent: b.total,
-                                 byCategory: Dictionary(uniqueKeysWithValues: b.cats.map { ($0.name, $0.total) }), chevron: true)
-                        }
-                    }
+                    card(title: label(b), subtitle: isCurrent(b) ? (scope == .week ? tr("This week") : tr("This month")) : tr("Past"),
+                         from: b.from, to: b.to, spent: b.total,
+                         byCategory: Dictionary(uniqueKeysWithValues: b.cats.map { ($0.name, $0.total) }),
+                         accessory: isCurrent(b) && scope == .week ? AnyView(closeChip(b)) : nil, chevron: true)
                     .contentShape(Rectangle())
                     .onTapGesture { openID = b.id }      // a plain tap gesture, so the Close week button inside still works
                 }
             }
+            .onAppear { closeFinishedWeeks() }
+            .onChange(of: scenePhase) { _, p in if p == .active { closeFinishedWeeks() } }
             .navigationDestination(isPresented: Binding(get: { openID != nil }, set: { if !$0 { openID = nil } })) {
                 if let b = buckets.first(where: { $0.id == openID }) { BucketExpensesView(trip: trip, bucket: b, title: label(b)) }
             }
         }
     }
 
-    private func closeWeek(_ week: TripBucket) {
-        let (spent, allowed) = figures(spent: week.total, from: week.from, to: week.to).total
-        if plan.monthly > 0 && spent <= allowed {
-            closeNote = tr("Under budget this week. Nice!")
-            onUnderBudget()
-        } else {
-            closeNote = plan.monthly > 0 ? tr("Week closed. Over budget this time.") : tr("Set a monthly budget to see how the week went.")
-            if plan.monthly > 0 {
-                EventLog.announceWeekClose(trip, from: week.from, to: week.to, over: spent - allowed)
-                onOverBudget(spent - allowed)
+    /// Close week for the current week; once closed it can be undone until the week ends.
+    @ViewBuilder private func closeChip(_ b: TripBucket) -> some View {
+        let key = EventLog.weekKey(trip, from: b.from)
+        let closing = { _ = tick; return EventLog.isClosing(key) }()
+        let closed = { _ = tick; return EventLog.isWeekClosed(trip, key: key) }()
+        Button { if closed { EventLog.reopenWeek(trip, key: key); tick += 1 } else { confirmClose = true } } label: {
+            Group {
+                if closing {
+                    HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Closing…") }
+                } else {
+                    Label(closed ? "Undo close" : "Close week", systemImage: closed ? "arrow.uturn.backward.circle.fill" : "checkmark.circle.fill")
+                }
             }
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(Capsule().fill(Theme.accent)).foregroundStyle(Theme.deepGreen)
+        }
+        .buttonStyle(.plain)
+        .disabled(closing)
+        .confirmationDialog("Are you ready to close this week's budget?", isPresented: $confirmClose, titleVisibility: .visible) {
+            Button("Close week") {
+                guard plan.monthly > 0 else { return }
+                let (spent, allowed) = figures(spent: b.total, from: b.from, to: b.to).total
+                Task {
+                    async let done: Void = EventLog.closeWeek(trip, key: key, from: b.from, to: b.to, over: spent - allowed)
+                    try? await Task.sleep(for: .milliseconds(50))
+                    tick += 1           // shows "Closing…" while the history passage is fetched
+                    await done
+                    tick += 1
+                }
+            }
+            Button("Not yet", role: .cancel) {}
+        } message: { Text("You can undo this until the week ends.") }
+    }
+
+    /// A week that has ended closes itself, once, for everyone on the trip: over budget starts the next chapter.
+    private func closeFinishedWeeks() {
+        guard plan.monthly > 0, !trip.isDeleted else { return }
+        let today = Calendar.current.startOfDay(for: Date())
+        let ended = trip.buckets(.week).filter { $0.to < today }.sorted { $0.from < $1.from }
+        let due = ended.filter { !EventLog.isWeekClosed(trip, key: EventLog.weekKey(trip, from: $0.from)) }
+        guard !due.isEmpty, !EventLog.backfilling.contains(trip.id) else { return }
+        let newest = ended.last?.from
+        EventLog.backfilling.insert(trip.id)
+        Task {
+            defer { EventLog.backfilling.remove(trip.id) }
+            // Oldest first, so places take turns in order. Only the most recent finished week pops up; the rest go
+            // straight into the library.
+            for b in due {
+                let (spent, allowed) = figures(spent: b.total, from: b.from, to: b.to).total
+                await EventLog.closeWeek(trip, key: EventLog.weekKey(trip, from: b.from), from: b.from, to: b.to,
+                                         over: spent - allowed, announce: b.from == newest)
+            }
+            tick += 1
         }
     }
 
