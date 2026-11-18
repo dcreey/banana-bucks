@@ -36,5 +36,5 @@ targets:
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: AppIcon-Blue AppIcon-Orange AppIcon-Gray
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.finance
-        MARKETING_VERSION: "1.2"
-        CURRENT_PROJECT_VERSION: "24"
+        MARKETING_VERSION: "1.3"
+        CURRENT_PROJECT_VERSION: "25"
