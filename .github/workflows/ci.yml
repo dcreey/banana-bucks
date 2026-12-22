@@ -1,7 +1,7 @@
 name: 'CI'
 
 # On every push to main and every pull request: SwiftLint (the mistake-only rules in .swiftlint.yml, the same as Exnay's)
-# on Linux, then a build of the app on a macOS machine with the newest Xcode it has. (The app has no test target yet.)
+# on Linux, then a build of the app on a macOS machine with its default Xcode. (The app has no test target yet.)
 on:
   push:
     branches: ['main']
@@ -35,9 +35,9 @@ jobs:
       - uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' # v7.0.1
         with:
           persist-credentials: false
-      - name: 'Use the newest Xcode on the machine'
-        run: |
-          sudo xcode-select -s "$(find /Applications -maxdepth 1 -name 'Xcode*.app' | sort -V | tail -1)"
-          xcodebuild -version
+      # The runner's default Xcode: the one GitHub installs simulators for (a newer one may have none)
+      - run: 'xcodebuild -version && xcrun simctl list runtimes'
       - name: 'Build for the simulator (no signing)'
-        run: 'xcodebuild build -project Spend.xcodeproj -target Spend -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO -quiet'
+        run: |
+          xcodebuild build -project Spend.xcodeproj -target Spend -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || {
+            tail -60 build.log; grep -m10 -E 'error:|xcodebuild: error' build.log | sed 's/^/::error::/'; exit 1; }
