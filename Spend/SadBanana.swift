@@ -550,7 +550,7 @@ struct BunchvilleView: View {
         for k in 0..<8 {
             let a = Double(k) * .pi / 4, rr = k % 2 == 0 ? r : r * 0.35
             let pt = CGPoint(x: c.x + cos(a) * rr, y: c.y + sin(a) * rr)
-            k == 0 ? p.move(to: pt) : p.addLine(to: pt)
+            if k == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
         }
         p.closeSubpath()
         ctx.fill(p, with: .color(color))

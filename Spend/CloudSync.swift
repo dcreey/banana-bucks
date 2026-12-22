@@ -52,6 +52,8 @@ import UIKit
         UIApplication.shared.registerForRemoteNotifications()
         if !observing {
             observing = true
+            // Kept for the app's lifetime (added once, guarded by `observing`), so the returned token is never needed to remove it.
+            // swiftlint:disable:next discarded_notification_center_observer
             NotificationCenter.default.addObserver(forName: .syncEventRecorded, object: nil, queue: .main) { [weak self] n in
                 guard let ev = n.object as? SyncEvent else { return }
                 MainActor.assumeIsolated { self?.enqueue(ev) }

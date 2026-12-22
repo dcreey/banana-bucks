@@ -214,7 +214,7 @@ extension Notification.Name {
         let name = displayName(in: profiles.first?.modelContext)
         guard !name.isEmpty, defaults.string(forKey: "announcedName") != name else { return }
         defaults.set(name, forKey: "announcedName")
-        for p in profiles { for e in p.expenses where e.isMine && !e.isDeleted && scope(of: e) != nil { 
+        for p in profiles { for e in p.expenses where e.isMine && !e.isDeleted && scope(of: e) != nil {
             guard let ctx = e.modelContext else { continue }
             emit(ctx, scope: scope(of: e), kind: .update, entity: "expense", entityID: e.id.uuidString, payload: encode(snapshot(e)))
         } }
