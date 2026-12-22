@@ -2,3 +2,7 @@
 build/
 xcuserdata/
 .DS_Store
+
+# Secrets never go in the repo (lab rule 6)
+.env
+.env.*

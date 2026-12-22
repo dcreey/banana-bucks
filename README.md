@@ -2,6 +2,8 @@
 
 A trip budget you share with friends, in any currency. An iPhone app by Riva Reed.
 
+Part of [Useful AI Lab](https://usefulailab.org/projects/bananabucks).
+
 Free, no account, no server, no ads.
 
 ## What it does
