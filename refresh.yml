@@ -1,0 +1,14 @@
+# Manual refreshes for BananaBucks (lab rule 35). Read weekly by tools/refreshes.mjs in useful-ai-lab.
+# The app is on the App Store and keeps its data on the device and in the person's iCloud, so it has no data refreshes
+# and no TestFlight expiry.
+
+- id: new-ios-check
+  what: "Check BananaBucks on the new iOS release; ship a fix if anything broke"
+  why_manual: "Apple ships a major iOS each September; the app (SwiftData, CloudKit) is tested on it by a person, and uploading to Apple is the owner's"
+  schedule: { yearly: "10-01" }
+  lead_days: 21
+  who: owner+agent
+  agent_prompt: "In ~/dev/spend, build with the current Xcode and run the app's tests on the newest iOS simulator. Check sync with the CloudKit schema in cloudkit/schema.ckdb still works on a test iCloud account the owner provides. Fix any failures or new deprecation warnings, with tests, raise CURRENT_PROJECT_VERSION in project.yml if a release is needed, and commit. Don't push or upload: tell the owner what needs a new App Store build."
+  done_when: { issue: closed }
+  est_time: 2h
+  est_cost: "$0 (Apple Developer membership already paid)"
