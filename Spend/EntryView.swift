@@ -37,7 +37,7 @@ struct EntryView: View {
 
     private var currentProfile: Profile? { editing?.profile ?? profiles.active(activeID) }
     private var trips: [Trip] { allTrips.filter { $0.profile?.id == currentProfile?.id } }
-    private var amount: Double { Double(amountText.replacingOccurrences(of: ",", with: ".")) ?? 0 }
+    private var amount: Double { Money.parse(amountText) }
     private var rate: Double {
         if let editing, editing.currency == currency { return editing.rate }
         return fx.rate(for: currency)
@@ -293,7 +293,7 @@ struct EntryView: View {
         guard !loaded else { return }
         loaded = true
         if let e = editing {
-            amountText = e.amount.rounded() == e.amount ? String(Int(e.amount)) : String(e.amount)
+            amountText = Money.text(e.amount)
             currency = e.currency
             category = e.category
             note = e.note
@@ -325,7 +325,7 @@ struct EntryView: View {
     }
 
     private func save() {
-        let usdTotal = (usdValue * 100).rounded() / 100
+        let usdTotal = Money.usd(amount, rate: rate)
         let e: Expense
         if let editing {
             e = editing

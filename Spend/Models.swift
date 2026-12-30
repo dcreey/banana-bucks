@@ -66,7 +66,7 @@ import SwiftData
         }
         let lo = max(a, trip.start), hi = min(b, trip.lastDay)
         guard hi >= lo else { return 0 }
-        let days = (cal.dateComponents([.day], from: lo, to: hi).day ?? 0) + 1
+        let days = cal.dayCount(from: lo, through: hi)
         return usdAmount * Double(days) / Double(max(trip.dayCount, 1))
     }
 }
@@ -125,7 +125,7 @@ import SwiftData
     }
     var isActive: Bool { contains(Date()) }
     var isUpcoming: Bool { start > Calendar.current.startOfDay(for: Date()) }
-    var dayCount: Int { (Calendar.current.dateComponents([.day], from: start, to: lastDay).day ?? 0) + 1 }
+    var dayCount: Int { Calendar.current.dayCount(from: start, through: lastDay) }
 
     /// The profile's expenses that count toward this trip. Trips can overlap (an ongoing "Home" under a vacation), so
     /// a dated expense belongs only to the trip that `trip(on:)` resolves, the same one the entry form shows.
@@ -238,9 +238,18 @@ enum Allocator {
     /// Splits `usd` into `n` cent-exact parts that sum to the rounded total.
     static func split(_ usd: Double, into n: Int) -> [Double] {
         let n = max(n, 1)
-        let cents = Int((usd * 100).rounded())
+        guard let cents = Int(exactly: (usd * 100).rounded()) else { return Array(repeating: usd / Double(n), count: n) }
         let base = cents / n, extra = cents % n
         return (0..<n).map { Double(base + ($0 < extra ? 1 : 0)) / 100 }
+    }
+}
+
+extension Calendar {
+    /// Calendar days from `a` to `b`, counting both. Measured noon to noon: where clocks change at midnight (Chile, Egypt) a
+    /// day can start at 1:00, and counting from there to a later midnight would lose a day.
+    func dayCount(from a: Date, through b: Date) -> Int {
+        let noon = { (d: Date) in self.date(bySettingHour: 12, minute: 0, second: 0, of: d) ?? d }
+        return (dateComponents([.day], from: noon(a), to: noon(b)).day ?? 0) + 1
     }
 }
 

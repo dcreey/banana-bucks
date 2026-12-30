@@ -20,10 +20,15 @@ import Observation
         "DKK": 6.9, "PLN": 4, "CZK": 23, "HUF": 360, "ILS": 3.7, "AED": 3.67, "EGP": 49, "MAD": 9.8,
     ]
 
+    /// The feed's rates over the estimates. A rate of zero or less is a mistake in the feed: converting with it would divide by zero.
+    private static func withFallback(_ feed: [String: Double]) -> [String: Double] {
+        fallback.merging(feed.filter { $0.value > 0 }) { _, new in new }
+    }
+
     init() {
         if let data = defaults.data(forKey: "rates"),
            let cached = try? JSONDecoder().decode([String: Double].self, from: data) {
-            rates = Self.fallback.merging(cached) { _, new in new }
+            rates = Self.withFallback(cached)
         } else {
             rates = Self.fallback
         }
@@ -58,7 +63,7 @@ import Observation
         guard let (data, _) = try? await URLSession.shared.data(for: req),
               let r = try? JSONDecoder().decode(Response.self, from: data),
               r.result == "success", r.rates["EUR"] != nil else { return }
-        rates = Self.fallback.merging(r.rates) { _, new in new }
+        rates = Self.withFallback(r.rates)
         updated = Date()
         defaults.set(try? JSONEncoder().encode(r.rates), forKey: "rates")
         defaults.set(updated, forKey: "ratesUpdated")

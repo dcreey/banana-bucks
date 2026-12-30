@@ -419,12 +419,12 @@ private struct AmountField: View {
         .onChange(of: text) { _, t in
             let cleaned = t.filter { $0.isNumber || $0 == "." || $0 == "," }
             if cleaned != t { text = cleaned; return }
-            value = Double(cleaned.replacingOccurrences(of: ",", with: ".")) ?? 0
+            value = Money.parse(cleaned)
         }
     }
 
     private func format(_ v: Double) -> String {
-        v == 0 ? "" : v.rounded() == v ? String(Int(v)) : String(v)
+        v == 0 ? "" : Money.text(v)
     }
 }
 

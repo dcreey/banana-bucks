@@ -596,7 +596,9 @@ extension Notification.Name {
         }
         if ev.person == personID {
             // Ours, made on another phone of ours (or before a reinstall): it is simply ours again.
+            // A whole-trip expense needs its trip, or it would count toward none and be reported to friends as deleted.
             e.authorID = nil; e.authorName = nil; e.sharedTripID = nil
+            e.trip = snap.spansTrip ? trip : nil
         } else {
             e.repeatRule = nil; e.seriesID = nil
             e.authorID = ev.person; e.authorName = ev.authorName

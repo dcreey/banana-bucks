@@ -2,6 +2,16 @@ import Foundation
 
 // The budget and report arithmetic, kept out of the views so the unit tests can run it on a Mac without a simulator.
 
+/// Amounts as people type them, and as they are stored.
+enum Money {
+    /// What was typed, with either a comma or a point for the decimals. Nothing, or something unreadable, is 0.
+    static func parse(_ text: String) -> Double { Double(text.replacingOccurrences(of: ",", with: ".")) ?? 0 }
+    /// An amount as text to edit: "12" for 12, "12.5" for 12.5.
+    static func text(_ v: Double) -> String { v.rounded() == v ? (Int(exactly: v).map(String.init) ?? String(v)) : String(v) }
+    /// `amount` in dollars, to the cent. `rate` is units of the currency per dollar.
+    static func usd(_ amount: Double, rate: Double) -> Double { (amount / rate * 100).rounded() / 100 }
+}
+
 /// One monthly spending limit, plus optional monthly limits per category, kept per profile. It applies to every trip:
 /// a trip, week or month gets the share of a month it covers. All amounts are USD.
 struct BudgetPlan: Codable, Equatable {
@@ -18,10 +28,10 @@ struct BudgetPlan: Codable, Equatable {
         while cursor <= to {
             let next = cal.date(byAdding: .month, value: 1, to: cursor) ?? to.addingTimeInterval(86400)
             let lo = max(cursor, from), hi = min(cal.date(byAdding: .day, value: -1, to: next) ?? next, to)
-            let days = (cal.dateComponents([.day], from: lo, to: hi).day ?? 0) + 1
+            let days = cal.dayCount(from: lo, through: hi)
             let inMonth = cal.range(of: .day, in: .month, for: cursor)?.count ?? 30
             total += monthly * Double(days) / Double(inMonth)
-            cursor = next
+            cursor = cal.startOfDay(for: next)      // a month or week can start at 1:00 where clocks change at midnight
         }
         return total
     }
@@ -86,7 +96,7 @@ extension Trip {
             let cats = sums.map { CategoryTotal(name: $0.key, total: $0.value) }.sorted { $0.total > $1.total }
             out.append(TripBucket(id: cursor, from: from, to: to,
                                   members: inside.sorted { $0.date > $1.date }, cats: cats))
-            cursor = next
+            cursor = cal.startOfDay(for: next)      // a month or week can start at 1:00 where clocks change at midnight
         }
         return out.reversed()
     }
