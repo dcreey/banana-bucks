@@ -7,7 +7,12 @@ enum Money {
     /// What was typed, with either a comma or a point for the decimals. Nothing, or something unreadable, is 0.
     static func parse(_ text: String) -> Double { Double(text.replacingOccurrences(of: ",", with: ".")) ?? 0 }
     /// An amount as text to edit: "12" for 12, "12.5" for 12.5.
-    static func text(_ v: Double) -> String { v.rounded() == v ? (Int(exactly: v).map(String.init) ?? String(v)) : String(v) }
+    /// Never "1e+20": the budget field keeps only digits and separators, and would read that as 120.
+    static func text(_ v: Double) -> String {
+        if v.rounded() == v { return String(format: "%.0f", v) }
+        let s = String(v)
+        return s.contains("e") ? String(format: "%.10f", v) : s
+    }
     /// `amount` in dollars, to the cent. `rate` is units of the currency per dollar.
     static func usd(_ amount: Double, rate: Double) -> Double { (amount / rate * 100).rounded() / 100 }
 }

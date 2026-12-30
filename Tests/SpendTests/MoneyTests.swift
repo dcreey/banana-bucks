@@ -35,7 +35,12 @@ import XCTest
         XCTAssertEqual(Money.text(12), "12")
     }
 
-    func testAHugeAmountCanBeOpenedAgain() { XCTAssertEqual(Money.parse(Money.text(1e20)), 1e20) }
+    func testHugeAndTinyAmountsCanBeOpenedAgain() {
+        for v in [1e20, 0.00001] {
+            XCTAssertEqual(Money.parse(Money.text(v)), v)
+            XCTAssertTrue(Money.text(v).allSatisfy { $0.isNumber || $0 == "." }, "the budget field would change \(Money.text(v))")
+        }
+    }
 
     // MARK: Exchange rates
 
