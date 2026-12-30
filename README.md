@@ -27,6 +27,8 @@ xcodegen generate
 open Spend.xcodeproj
 ```
 
+Unit tests, on a Mac without a simulator: `swift test`.
+
 iCloud sync and sharing need an Apple Developer account with the iCloud capability.
 
 ## License

@@ -1,7 +1,8 @@
 name: 'CI'
 
 # On every push to main and every pull request: SwiftLint (the mistake-only rules in .swiftlint.yml, the same as Exnay's)
-# on Linux, then a build of the app on a macOS machine with its default Xcode. (The app has no test target yet.)
+# on Linux; the unit tests (Tests/SpendTests, the app's logic without its screens) on macOS, no simulator needed; then a build of
+# the app on a macOS machine with its default Xcode.
 on:
   push:
     branches: ['main']
@@ -26,6 +27,18 @@ jobs:
         with:
           persist-credentials: false
       - run: 'swiftlint lint --strict --quiet --reporter github-actions-logging'
+
+  test:
+    name: 'Unit tests'
+    runs-on: 'macos-26'
+    timeout-minutes: 15
+    steps:
+      - uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' # v7.0.1
+        with:
+          persist-credentials: false
+      - run: 'xcodebuild -version'
+      - name: 'Unit tests (offline, no simulator)'
+        run: 'swift test'
 
   build:
     name: 'Build'
