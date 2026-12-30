@@ -6,3 +6,6 @@ xcuserdata/
 # Secrets never go in the repo (lab rule 6)
 .env
 .env.*
+
+# SwiftPM (the unit tests)
+.build/

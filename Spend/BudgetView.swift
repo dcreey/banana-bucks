@@ -1,31 +1,6 @@
 import SwiftUI
 import SwiftData
 
-/// One monthly spending limit, plus optional monthly limits per category, kept per profile. It applies to every trip:
-/// a trip, week or month gets the share of a month it covers. All amounts are USD.
-struct BudgetPlan: Codable, Equatable {
-    var monthly = 0.0
-    var categories: [String: Double] = [:]
-
-    var isEmpty: Bool { monthly <= 0 && !categories.values.contains { $0 > 0 } }
-
-    /// The part of `monthly` that `from...to` covers, counting each calendar month by the fraction of it the range takes.
-    func allowance(_ monthly: Double, from: Date, to: Date) -> Double {
-        let cal = Calendar.current
-        var total = 0.0
-        var cursor = from.monthStart
-        while cursor <= to {
-            let next = cal.date(byAdding: .month, value: 1, to: cursor) ?? to.addingTimeInterval(86400)
-            let lo = max(cursor, from), hi = min(cal.date(byAdding: .day, value: -1, to: next) ?? next, to)
-            let days = (cal.dateComponents([.day], from: lo, to: hi).day ?? 0) + 1
-            let inMonth = cal.range(of: .day, in: .month, for: cursor)?.count ?? 30
-            total += monthly * Double(days) / Double(inMonth)
-            cursor = next
-        }
-        return total
-    }
-}
-
 /// The app's home: how the selected trip is doing against the monthly budget, by week and by month, then the budget
 /// itself. Expenses and trips are added from here.
 struct BudgetView: View {
@@ -303,17 +278,8 @@ private struct BudgetProgress: View {
         }
     }
 
-    /// What a period shows. With pre-paid trip expenses hidden, they come out of what was spent, and the budget shrinks
-    /// by the same amount: a trip's budget is cut by everything pre-paid for the whole trip, and each period gets its
-    /// share of what remains. If the pre-paid amount already exceeds the trip's budget, nothing is left to spend.
-    private func figures(spent: Double, from: Date, to: Date) -> (total: (Double, Double), prepaid: Double, factor: Double) {
-        let allowed = plan.allowance(plan.monthly, from: from, to: to)
-        guard hidePrepaid else { return ((spent, allowed), 0, 1) }
-        let hidden = trip.prepaid(from: from, to: to).total
-        let tripBudget = plan.allowance(plan.monthly, from: trip.start, to: trip.lastDay)
-        let tripPrepaid = trip.prepaid(from: trip.start, to: trip.lastDay).total
-        let factor = tripBudget > 0 ? max(tripBudget - tripPrepaid, 0) / tripBudget : 1
-        return ((max(spent - hidden, 0), allowed * factor), hidden, factor)
+    private func figures(spent: Double, from: Date, to: Date) -> BudgetPlan.Figures {
+        plan.figures(for: trip, spent: spent, from: from, to: to, hidePrepaid: hidePrepaid)
     }
 
     private func card(title: String, subtitle: String?, from: Date, to: Date, spent: Double,

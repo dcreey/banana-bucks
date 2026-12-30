@@ -217,45 +217,6 @@ struct PlaceSearch: View {
     }
 }
 
-/// One week or month of a trip, clipped to the trip's dates, with what was spent in it.
-struct TripBucket: Identifiable {
-    let id: Date
-    let from: Date
-    let to: Date
-    let members: [Expense]
-    /// What was spent on, biggest first.
-    let cats: [CategoryTotal]
-    var total: Double { cats.reduce(0) { $0 + $1.total } }
-}
-
-extension Trip {
-    /// Weeks or months that have started, newest first. A trip that hasn't begun has none.
-    func buckets(_ scope: ReportScope) -> [TripBucket] {
-        let cal = Calendar.current
-        let today = cal.startOfDay(for: Date())
-        let unit: Calendar.Component = scope == .week ? .weekOfYear : .month
-        let all = members
-        var out: [TripBucket] = []
-        var cursor = scope == .week ? start.weekStart : start.monthStart
-        while cursor <= min(lastDay, today), out.count < 400 {
-            let next = cal.date(byAdding: unit, value: 1, to: cursor) ?? lastDay.addingTimeInterval(86400)
-            let from = max(cursor, start)
-            let to = min(cal.date(byAdding: .day, value: -1, to: next) ?? next, lastDay)
-            var sums: [String: Double] = [:]
-            var inside: [Expense] = []
-            for e in all {
-                let share = e.share(of: self, from: from, to: to)
-                if share > 0 { sums[e.category, default: 0] += share; inside.append(e) }
-            }
-            let cats = sums.map { CategoryTotal(name: $0.key, total: $0.value) }.sorted { $0.total > $1.total }
-            out.append(TripBucket(id: cursor, from: from, to: to,
-                                  members: inside.sorted { $0.date > $1.date }, cats: cats))
-            cursor = next
-        }
-        return out.reversed()
-    }
-}
-
 /// The expenses behind one week or month of a trip; tap one to edit it, swipe to delete.
 struct BucketExpensesView: View {
     let trip: Trip

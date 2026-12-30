@@ -2,17 +2,6 @@ import SwiftUI
 import SwiftData
 import Charts
 
-struct CategoryTotal: Identifiable {
-    let name: String
-    let total: Double
-    var id: String { name }
-}
-
-enum ReportScope: String, CaseIterable, Identifiable {
-    case month = "Month", week = "Week", trip = "Trip"
-    var id: String { rawValue }
-}
-
 /// Ring of category shares with the total in the middle.
 struct CategoryDonut: View {
     let rows: [CategoryTotal]
@@ -68,14 +57,4 @@ struct RankedList: View {
         }
         .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
     }
-}
-
-extension Date {
-    /// The Monday on or before this date.
-    var weekStart: Date {
-        var cal = Calendar.current
-        cal.firstWeekday = 2
-        return cal.dateInterval(of: .weekOfYear, for: self)?.start ?? self
-    }
-    func addingWeeks(_ n: Int) -> Date { Calendar.current.date(byAdding: .weekOfYear, value: n, to: self) ?? self }
 }
