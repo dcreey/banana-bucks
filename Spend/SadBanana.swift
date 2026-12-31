@@ -1,6 +1,27 @@
 import SwiftUI
 import SwiftData
 
+private let bananaBrown = Color(red: 0.35, green: 0.24, blue: 0.06)
+
+/// Shared banana crescent, outline, stem and tip with a custom face overlay.
+private struct BananaBody<Face: View>: View {
+    let colors: [Color]
+    @ViewBuilder let face: () -> Face
+
+    var body: some View {
+        ZStack {
+            Crescent().fill(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
+            Crescent().stroke(bananaBrown, lineWidth: 4)
+            Capsule().fill(bananaBrown).frame(width: 12, height: 22)
+                .rotationEffect(.degrees(-24)).offset(x: -112, y: -50)
+            Circle().fill(bananaBrown).frame(width: 10, height: 10).offset(x: 112, y: -22)
+            face().offset(y: 14)
+        }
+        .frame(width: 240, height: 120)
+        .rotationEffect(.degrees(-8))
+    }
+}
+
 /// A banana with drooping eyes and a frown, crying under a small rain cloud.
 struct SadBanana: View {
     var body: some View {
@@ -8,27 +29,12 @@ struct SadBanana: View {
             let t = timeline.date.timeIntervalSinceReferenceDate
             ZStack {
                 rain(t)
-                banana(t)
+                BananaBody(colors: [Color(red: 0.93, green: 0.80, blue: 0.22), Color(red: 0.78, green: 0.62, blue: 0.10)]) { face(t) }
                     .rotationEffect(.degrees(sin(t * 1.1) * 3), anchor: .top)
                     .offset(y: 38)
             }
             .frame(width: 260, height: 250)
         }
-    }
-
-    private func banana(_ t: Double) -> some View {
-        ZStack {
-            Crescent().fill(LinearGradient(colors: [Color(red: 0.93, green: 0.80, blue: 0.22), Color(red: 0.78, green: 0.62, blue: 0.10)],
-                                           startPoint: .top, endPoint: .bottom))
-            Crescent().stroke(Color(red: 0.35, green: 0.24, blue: 0.06), lineWidth: 4)
-            // stem (top left) and the dark tip (right)
-            Capsule().fill(Color(red: 0.35, green: 0.24, blue: 0.06)).frame(width: 12, height: 22)
-                .rotationEffect(.degrees(-24)).offset(x: -112, y: -50)
-            Circle().fill(Color(red: 0.35, green: 0.24, blue: 0.06)).frame(width: 10, height: 10).offset(x: 112, y: -22)
-            face(t)
-        }
-        .frame(width: 240, height: 120)
-        .rotationEffect(.degrees(-8))
     }
 
     private func face(_ t: Double) -> some View {
@@ -48,15 +54,14 @@ struct SadBanana: View {
                     .offset(x: x + (x < 0 ? -9 : 9), y: 10 + tearPhase * 40)
             }
             // worried brows, slanting up toward the middle
-            Capsule().fill(Color(red: 0.35, green: 0.24, blue: 0.06)).frame(width: 22, height: 4)
+            Capsule().fill(bananaBrown).frame(width: 22, height: 4)
                 .rotationEffect(.degrees(-18)).offset(x: -26, y: -20)
-            Capsule().fill(Color(red: 0.35, green: 0.24, blue: 0.06)).frame(width: 22, height: 4)
+            Capsule().fill(bananaBrown).frame(width: 22, height: 4)
                 .rotationEffect(.degrees(18)).offset(x: 26, y: -20)
             // frown
-            Frown().stroke(Color(red: 0.35, green: 0.24, blue: 0.06), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+            Frown().stroke(bananaBrown, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                 .frame(width: 34, height: 12).offset(y: 24)
         }
-        .offset(y: 14)
     }
 
     private func rain(_ t: Double) -> some View {
@@ -120,13 +125,7 @@ struct HappyBanana: View {
     }
 
     private var banana: some View {
-        ZStack {
-            Crescent().fill(LinearGradient(colors: [Color(red: 1.0, green: 0.88, blue: 0.3), Color(red: 0.93, green: 0.74, blue: 0.12)],
-                                           startPoint: .top, endPoint: .bottom))
-            Crescent().stroke(Color(red: 0.35, green: 0.24, blue: 0.06), lineWidth: 4)
-            Capsule().fill(Color(red: 0.35, green: 0.24, blue: 0.06)).frame(width: 12, height: 22)
-                .rotationEffect(.degrees(-24)).offset(x: -112, y: -50)
-            Circle().fill(Color(red: 0.35, green: 0.24, blue: 0.06)).frame(width: 10, height: 10).offset(x: 112, y: -22)
+        BananaBody(colors: [Color(red: 1.0, green: 0.88, blue: 0.3), Color(red: 0.93, green: 0.74, blue: 0.12)]) {
             ZStack {
                 // happy, squinting eyes
                 ForEach([-26.0, 26.0], id: \.self) { x in
@@ -140,13 +139,10 @@ struct HappyBanana: View {
                 // big grin
                 Frown().fill(Color(red: 0.45, green: 0.15, blue: 0.1))
                     .frame(width: 40, height: 16).scaleEffect(y: -1).offset(y: 18)
-                Frown().stroke(Color(red: 0.35, green: 0.24, blue: 0.06), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                Frown().stroke(bananaBrown, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                     .frame(width: 40, height: 16).scaleEffect(y: -1).offset(y: 18)
             }
-            .offset(y: 14)
         }
-        .frame(width: 240, height: 120)
-        .rotationEffect(.degrees(-8))
     }
 
     private func sun(_ t: Double) -> some View {
@@ -296,9 +292,11 @@ struct BananaStory: View {
                 VStack(spacing: 14) {
                     Group { if good { HappyBanana() } else { SadBanana() } }
                         .scaleEffect(arrived ? 1 : 0.4).opacity(arrived ? 1 : 0)
-                    Text(String(format: Lang.text(good ? "Under budget by %@" : "Over budget by %@", in: lang), usd(abs(entry.amount ?? 0))))
-                        .font(.title2.weight(.bold))
-                        .foregroundStyle(good ? Color(red: 0.55, green: 0.92, blue: 0.6) : Color(red: 1.0, green: 0.55, blue: 0.5))
+                    if let amount = entry.amount {
+                        Text(String(format: Lang.text(good ? "Under budget by %@" : "Over budget by %@", in: lang), usd(abs(amount))))
+                            .font(.title2.weight(.bold))
+                            .foregroundStyle(good ? Color(red: 0.55, green: 0.92, blue: 0.6) : Color(red: 1.0, green: 0.55, blue: 0.5))
+                    }
                     TranslateButton(lang: $lang)
                     StoryText(entry: entry, lang: lang)
                     // The way out is at the very end, so the whole story has to be scrolled past to reach it.
@@ -351,17 +349,19 @@ struct BunchvilleView: View {
     }
 
     private func draw(_ ctx: inout GraphicsContext, _ size: CGSize, _ t: Double) {
-        let W = size.width, H = size.height
         let tier = Saga.tier(health)
         let p = Double(health - Saga.healthRange.lowerBound) / Double(Saga.healthRange.count - 1)
-        let brown = Color(red: 0.35, green: 0.24, blue: 0.06)
+        drawSkyAndWeather(&ctx, size, t, tier: tier, p: p)
+        drawHillAndHouses(&ctx, size, tier: tier, p: p)
+        drawFountain(&ctx, size, t, tier: tier)
+        drawTownsfolk(&ctx, size, t, tier: tier, p: p)
+    }
 
-        // sky
+    private func drawSkyAndWeather(_ ctx: inout GraphicsContext, _ size: CGSize, _ t: Double, tier: Int, p: Double) {
+        let W = size.width, H = size.height
         ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(
             Gradient(colors: [mix((0.36, 0.38, 0.45), (0.38, 0.68, 0.98), p), mix((0.6, 0.6, 0.62), (0.8, 0.93, 1.0), p)]),
             startPoint: .zero, endPoint: CGPoint(x: 0, y: H * 0.65)))
-
-        // sparkles in a golden age
         if tier == 6 {
             for i in 0..<9 {
                 let tw = (sin(t * 3 + Double(i) * 1.7) + 1) / 2
@@ -369,8 +369,6 @@ struct BunchvilleView: View {
                 star(&ctx, c, 3 + tw * 3, Color.white.opacity(0.4 + tw * 0.6))
             }
         }
-
-        // the sun, or clouds (and rain)
         if tier >= 3 {
             let c = CGPoint(x: W * 0.84, y: H * 0.2), r = 16 + Double(tier - 3) * 3
             for i in 0..<10 {
@@ -399,19 +397,19 @@ struct BunchvilleView: View {
                 }
             }
         }
+    }
 
-        // the hill
+    private func drawHillAndHouses(_ ctx: inout GraphicsContext, _ size: CGSize, tier: Int, p: Double) {
+        let W = size.width, H = size.height
         var hill = Path()
         hill.move(to: CGPoint(x: 0, y: H * 0.64))
         hill.addQuadCurve(to: CGPoint(x: W, y: H * 0.62), control: CGPoint(x: W / 2, y: H * 0.5))
         hill.addLine(to: CGPoint(x: W, y: H)); hill.addLine(to: CGPoint(x: 0, y: H)); hill.closeSubpath()
         ctx.fill(hill, with: .color(mix((0.55, 0.5, 0.33), (0.42, 0.75, 0.38), p)))
 
-        // houses
         let walls: [RGB] = [(0.98, 0.84, 0.55), (0.72, 0.86, 0.98), (0.98, 0.72, 0.72), (0.78, 0.92, 0.72)]
-        let xs = [0.07, 0.25, 0.63, 0.81]
         var roofTops: [CGPoint] = []
-        for (i, fx) in xs.enumerated() {
+        for (i, fx) in [0.07, 0.25, 0.63, 0.81].enumerated() {
             let w = 46.0, h = 34.0 + Double(i % 2) * 8, x = W * fx, base = H * 0.66
             let wall = walls[i]
             let faded: RGB = (wall.0 * 0.55 + 0.25, wall.1 * 0.5 + 0.22, wall.2 * 0.45 + 0.2)
@@ -422,13 +420,10 @@ struct BunchvilleView: View {
             let roofColor = tier == 6 ? Color(red: 0.95, green: 0.75, blue: 0.2) : mix((0.42, 0.33, 0.28), (0.82, 0.36, 0.3), p)
             ctx.fill(roof, with: .color(roofColor))
             roofTops.append(CGPoint(x: x + w / 2, y: base - h - 22))
-            // a patched roof when broke
             if tier == 0 && i == 0 {
                 ctx.fill(Path(CGRect(x: x + 8, y: base - h - 10, width: 10, height: 8)), with: .color(Color(red: 0.6, green: 0.55, blue: 0.45)))
             }
-            // door
-            ctx.fill(Path(roundedRect: CGRect(x: x + w / 2 - 6, y: base - 16, width: 12, height: 16), cornerRadius: 3), with: .color(brown.opacity(0.85)))
-            // window: lit, dark, or boarded up
+            ctx.fill(Path(roundedRect: CGRect(x: x + w / 2 - 6, y: base - 16, width: 12, height: 16), cornerRadius: 3), with: .color(bananaBrown.opacity(0.85)))
             let win = CGRect(x: x + 6, y: base - h + 8, width: 11, height: 11)
             let boarded = (tier <= 1 && i % 2 == 1) || (tier == 0 && i == 2)
             let lit = !boarded && tier >= 2 + (i % 2 == 0 ? 0 : 1) - (tier >= 4 ? 1 : 0)
@@ -440,16 +435,12 @@ struct BunchvilleView: View {
                 ctx.stroke(planks, with: .color(Color(red: 0.55, green: 0.4, blue: 0.22)), lineWidth: 3)
             }
         }
-
-        // bunting from roof to roof when thriving
         if tier >= 5 {
             let colors: [Color] = [.red, .yellow, .blue, .green, .orange, .pink]
             for (a, b) in zip(roofTops, roofTops.dropFirst()) where b.x - a.x < W * 0.3 {
-                let n = 6
-                for k in 0..<n {
-                    let f = (Double(k) + 0.5) / Double(n)
-                    let sag = sin(f * .pi) * 12
-                    let c = CGPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f + sag + 4)
+                for k in 0..<6 {
+                    let f = (Double(k) + 0.5) / 6
+                    let c = CGPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f + sin(f * .pi) * 12 + 4)
                     var flag = Path()
                     flag.move(to: CGPoint(x: c.x - 4, y: c.y)); flag.addLine(to: CGPoint(x: c.x + 4, y: c.y))
                     flag.addLine(to: CGPoint(x: c.x, y: c.y + 8)); flag.closeSubpath()
@@ -457,9 +448,10 @@ struct BunchvilleView: View {
                 }
             }
         }
+    }
 
-        // the fountain
-        let fx = W / 2, fy = H * 0.74
+    private func drawFountain(_ ctx: inout GraphicsContext, _ size: CGSize, _ t: Double, tier: Int) {
+        let fx = size.width / 2, fy = size.height * 0.74
         if tier >= 5 {
             for (k, c) in [Color.red, .orange, .yellow, .green, .blue].enumerated() {
                 var arc = Path()
@@ -475,8 +467,7 @@ struct BunchvilleView: View {
             ctx.fill(Path(roundedRect: CGRect(x: fx - 32, y: fy - 4, width: 64, height: 6), cornerRadius: 3), with: .color(water))
             for d in 0..<14 {
                 let ph = (t * 0.9 + Double(d) / 14).truncatingRemainder(dividingBy: 1)
-                let side = d % 2 == 0 ? -1.0 : 1.0
-                let x = fx + side * ph * 28, y = fy - 36 - sin(ph * .pi) * 14 + ph * 34
+                let x = fx + (d % 2 == 0 ? -1.0 : 1.0) * ph * 28, y = fy - 36 - sin(ph * .pi) * 14 + ph * 34
                 ctx.fill(Path(ellipseIn: CGRect(x: x - 2, y: y - 2, width: 4, height: 4)), with: .color(water))
             }
         } else if tier == 2 {
@@ -487,8 +478,10 @@ struct BunchvilleView: View {
             crack.move(to: CGPoint(x: fx - 20, y: fy - 6)); crack.addLine(to: CGPoint(x: fx - 15, y: fy + 2)); crack.addLine(to: CGPoint(x: fx - 19, y: fy + 9))
             ctx.stroke(crack, with: .color(Color(white: 0.45)), lineWidth: 1.5)
         }
+    }
 
-        // a tumbleweed when broke
+    private func drawTownsfolk(_ ctx: inout GraphicsContext, _ size: CGSize, _ t: Double, tier: Int, p: Double) {
+        let W = size.width, H = size.height
         if tier == 0 {
             let x = (t * 35).truncatingRemainder(dividingBy: W + 40) - 20, y = H * 0.9 - abs(sin(t * 4)) * 8
             var weed = Path()
@@ -496,8 +489,6 @@ struct BunchvilleView: View {
             ctx.stroke(weed.applying(CGAffineTransform(rotationAngle: t * 4)).applying(CGAffineTransform(translationX: x, y: y)),
                        with: .color(Color(red: 0.6, green: 0.45, blue: 0.25)), lineWidth: 1.2)
         }
-
-        // the townsfolk
         let mood = p * 2 - 1
         for (i, fx) in [0.15, 0.34, 0.66, 0.85].enumerated() {
             let bounce = mood > 0 ? abs(sin(t * (2.5 + Double(i) * 0.3) + Double(i))) * 6 * mood : 0
@@ -507,10 +498,10 @@ struct BunchvilleView: View {
             banana.translateBy(x: c.x, y: c.y)
             banana.rotate(by: .degrees(-78 + droop * (i % 2 == 0 ? 1 : -1)))
             banana.translateBy(x: -26, y: -13)      // Crescent draws from its rect's corner, not its center
-            let rect = CGRect(x: 0, y: 0, width: 52, height: 26)
-            banana.fill(Crescent().path(in: rect), with: .color(mix((0.78, 0.68, 0.3), (1.0, 0.86, 0.28), p)))
-            banana.stroke(Crescent().path(in: rect), with: .color(brown), lineWidth: 2)
-            face(&ctx, CGPoint(x: c.x + 4, y: c.y + 1), scale: 0.7, mood: mood, color: brown)
+            let path = Crescent().path(in: CGRect(x: 0, y: 0, width: 52, height: 26))
+            banana.fill(path, with: .color(mix((0.78, 0.68, 0.3), (1.0, 0.86, 0.28), p)))
+            banana.stroke(path, with: .color(bananaBrown), lineWidth: 2)
+            face(&ctx, CGPoint(x: c.x + 4, y: c.y + 1), scale: 0.7, mood: mood, color: bananaBrown)
             if tier == 6 {
                 var hat = Path()
                 hat.move(to: CGPoint(x: c.x - 6, y: c.y - 22)); hat.addLine(to: CGPoint(x: c.x + 2, y: c.y - 40)); hat.addLine(to: CGPoint(x: c.x + 8, y: c.y - 21))
@@ -678,9 +669,7 @@ struct WeeksOverCard: View {
                 Label("Weeks closed over budget", systemImage: "cloud.rain.fill").font(.headline)
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
                     HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(range(r.snap.from, r.snap.to)).font(.subheadline.weight(.semibold))
-                        }
+                        Text(range(r.snap.from, r.snap.to)).font(.subheadline.weight(.semibold))
                         Spacer()
                         Text(usd(r.snap.over)).font(.subheadline.weight(.bold)).foregroundStyle(Color(red: 1.0, green: 0.55, blue: 0.5))
                     }

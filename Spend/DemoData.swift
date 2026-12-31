@@ -111,7 +111,7 @@ import SwiftData
         for r in rows {
             let date = Calendar.current.date(byAdding: .day, value: -r.0, to: Date()) ?? Date()
             let rate = fx.rate(for: r.2)
-            let usd = ((r.1 / rate) * 100).rounded() / 100
+            let usd = Money.usd(r.1, rate: rate)
             let e = Expense(amount: r.1, currency: r.2, rate: rate, usdAmount: usd,
                             category: r.3, note: es ? r.4 : r.5, date: date)
             ctx.insert(e)

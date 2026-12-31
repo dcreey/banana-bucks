@@ -8,6 +8,7 @@ struct BudgetView: View {
     @Query(sort: \Profile.createdAt) private var profiles: [Profile]
     @AppStorage("activeProfile") private var activeID = ""
     @AppStorage("budgetPlans") private var plansJSON = ""
+    @AppStorage("personNames") private var namesJSON = ""
     @AppStorage("language") private var language = AppLanguage.es.rawValue
     @State private var tripID: PersistentIdentifier?
     @State private var rainID = 0
@@ -28,14 +29,9 @@ struct BudgetView: View {
         trips.first { $0.persistentModelID == tripID } ?? trips.first(where: \.isActive) ?? trips.last(where: \.isUpcoming) ?? trips.first
     }
 
-    private var plans: [String: BudgetPlan] {
-        plansJSON.data(using: .utf8).flatMap { try? JSONDecoder().decode([String: BudgetPlan].self, from: $0) } ?? [:]
-    }
-    /// The budget in force: the trip's own when it is shared (everyone on a shared trip has the same one), else the one
-    /// kept for this profile. It is edited from the trip's Edit screen.
     private var plan: BudgetPlan {
-        if let t = trip, t.usesTripPlan { return t.tripPlan ?? plans[profileKey] ?? BudgetPlan() }
-        return plans[profileKey] ?? BudgetPlan()
+        let plans = BudgetPlan.plans(from: plansJSON)
+        return trip?.effectivePlan(profilePlans: plans) ?? plans[profileKey] ?? BudgetPlan()
     }
 
     var body: some View {
@@ -75,8 +71,8 @@ struct BudgetView: View {
                 ToolbarItem(placement: .topBarLeading) { ProfileMenu() }
                 if let trip {
                     ToolbarItem(placement: .topBarTrailing) { SagaBookButton(trip: trip) { showSaga = true } }
+                    ToolbarItem(placement: .topBarTrailing) { Button("Edit") { showEdit = true } }
                 }
-                if trip != nil { ToolbarItem(placement: .topBarTrailing) { Button("Edit") { showEdit = true } } }
             }
             .overlay(alignment: .bottom) { if trip != nil { AddExpenseButton { showAdd = true } } }
             .overlay { if rainID > 0 { BananaRain().id(rainID) } }
@@ -177,7 +173,10 @@ private struct BudgetProgress: View {
     }
 
     /// The week or month that today falls in.
-    private func isCurrent(_ b: TripBucket) -> Bool { b.from <= Date() && Date() < b.to.addingTimeInterval(86400) }
+    private func isCurrent(_ b: TripBucket) -> Bool {
+        let today = Calendar.current.startOfDay(for: Date())
+        return b.from <= today && today <= b.to
+    }
 
     var body: some View {
         if trip.isDeleted { Color.clear } else {
@@ -223,9 +222,9 @@ private struct BudgetProgress: View {
 
     /// Close week for the current week; once closed it can be undone until the week ends.
     @ViewBuilder private func closeChip(_ b: TripBucket) -> some View {
+        let _ = tick
         let key = EventLog.weekKey(trip, from: b.from)
-        let closing = { _ = tick; return EventLog.isClosing(key) }()
-        let closed = { _ = tick; return EventLog.isWeekClosed(trip, key: key) }()
+        let closing = EventLog.isClosing(key), closed = EventLog.isWeekClosed(trip, key: key)
         Button { if closed { EventLog.reopenWeek(trip, key: key); tick += 1 } else { confirmClose = true } } label: {
             Group {
                 if closing {
@@ -283,8 +282,7 @@ private struct BudgetProgress: View {
     }
 
     private func card(title: String, subtitle: String?, from: Date, to: Date, spent: Double,
-                      byCategory: [String: Double], note: String? = nil, accessory: AnyView? = nil,
-                      chevron: Bool = false) -> some View {
+                      byCategory: [String: Double], accessory: AnyView? = nil, chevron: Bool = false) -> some View {
         let f = figures(spent: spent, from: from, to: to)
         let hiddenByCategory = hidePrepaid ? trip.prepaid(from: from, to: to).byCategory : [:]
         return VStack(spacing: 12) {
@@ -297,7 +295,6 @@ private struct BudgetProgress: View {
                 if let accessory { accessory }
                 if chevron { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
             }
-            if let note { Text(note).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
             if plan.monthly > 0 {
                 meter(spent: f.total.0, limit: f.total.1, label: tr("Total"))
                 if f.prepaid > 0 {
@@ -417,7 +414,7 @@ private struct AmountField: View {
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.1)))
         .onAppear { text = format(value) }
         .onChange(of: text) { _, t in
-            let cleaned = t.filter { $0.isNumber || $0 == "." || $0 == "," }
+            let cleaned = Money.sanitizeInput(t)
             if cleaned != t { text = cleaned; return }
             value = Money.parse(cleaned)
         }
@@ -485,29 +482,24 @@ struct TripBudgetEditor: View {
     @State private var pushTask: Task<Void, Never>?
 
     private var profileKey: String { trip.profile?.id.uuidString ?? "" }
-    private var plans: [String: BudgetPlan] {
-        plansJSON.data(using: .utf8).flatMap { try? JSONDecoder().decode([String: BudgetPlan].self, from: $0) } ?? [:]
-    }
-    private var current: BudgetPlan {
-        if trip.usesTripPlan { return trip.tripPlan ?? plans[profileKey] ?? BudgetPlan() }
-        return plans[profileKey] ?? BudgetPlan()
-    }
+    private var plans: [String: BudgetPlan] { BudgetPlan.plans(from: plansJSON) }
+    private var current: BudgetPlan { trip.effectivePlan(profilePlans: plans) }
     private var plan: Binding<BudgetPlan> {
         Binding(get: { current },
                 set: { new in
                     guard new != current else { return }          // a field redrawing is not an edit
                     if trip.usesTripPlan {
-                        trip.budgetJSON = (try? JSONEncoder().encode(new)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                        trip.budgetJSON = JSONCodec.encode(new) ?? ""
                         let t = trip
                         pushTask?.cancel()                        // typing sets this on every keystroke; tell friends once, when it settles
                         pushTask = Task { @MainActor in
-                            try? await Task.sleep(nanoseconds: 1_200_000_000)
+                            try? await Task.sleep(for: .seconds(1.2))
                             if !Task.isCancelled { EventLog.publishBudget(t) }
                         }
                     } else {
                         var all = plans
                         all[profileKey] = new
-                        plansJSON = (try? JSONEncoder().encode(all)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                        plansJSON = JSONCodec.encode(all) ?? ""
                     }
                 })
     }

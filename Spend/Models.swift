@@ -73,7 +73,6 @@ import SwiftData
 
 /// A named date range ("Oaxaca", Oct 12-20), or an ongoing trip with no end date. Every expense of the profile dated
 /// inside the range belongs to the trip; nothing is tagged by hand, and every expense must fall inside some trip.
-/// Deleting a trip keeps its expenses.
 @Model final class Trip {
     var id: UUID = UUID()
     var name: String
@@ -96,15 +95,13 @@ import SwiftData
     /// The trip's own budget (JSON of a `BudgetPlan`), shared with everyone on the trip. Empty means the trip follows the
     /// owner-of-this-phone's budget under Budget.
     var budgetJSON: String = ""
-    var tripPlan: BudgetPlan? {
-        budgetJSON.isEmpty ? nil : budgetJSON.data(using: .utf8).flatMap { try? JSONDecoder().decode(BudgetPlan.self, from: $0) }
-    }
+    var tripPlan: BudgetPlan? { JSONCodec.decode(BudgetPlan.self, from: budgetJSON) }
     var usesTripPlan: Bool { isShared || !budgetJSON.isEmpty }
     /// Where the trip goes (JSON of `[TripPlace]`), shared with everyone on the trip. Its stories tell their history.
     var placesJSON: String = ""
     var places: [TripPlace] {
-        get { placesJSON.data(using: .utf8).flatMap { try? JSONDecoder().decode([TripPlace].self, from: $0) } ?? [] }
-        set { placesJSON = (try? JSONEncoder().encode(newValue)).flatMap { String(data: $0, encoding: .utf8) } ?? "" }
+        get { JSONCodec.decode([TripPlace].self, from: placesJSON) ?? [] }
+        set { placesJSON = JSONCodec.encode(newValue) ?? "" }
     }
 
     init(name: String, start: Date, end: Date?) {
@@ -131,16 +128,6 @@ import SwiftData
     /// a dated expense belongs only to the trip that `trip(on:)` resolves, the same one the entry form shows.
     var members: [Expense] {
         (profile?.expenses ?? []).filter { $0.owner?.persistentModelID == persistentModelID }
-    }
-
-    /// Call before deleting the trip: expenses spread across it become ordinary expenses dated on its first day.
-    @MainActor func detachSpreadExpenses() {
-        for e in (profile?.expenses ?? []) where e.spansTrip && e.trip?.persistentModelID == persistentModelID {
-            e.spansTrip = false
-            e.trip = nil
-            e.date = start
-            if e.isMine { EventLog.recordSaved(e) }
-        }
     }
 
     /// The pre-paid expenses' share (flights, lodging, whole-trip) inside `from...to`, in total and by category.
@@ -298,14 +285,15 @@ enum RepeatRule: String, CaseIterable, Identifiable {
 enum RepeatEngine {
     @MainActor static func run(_ ctx: ModelContext) {
         let today = Calendar.current.startOfDay(for: Date())
-        let sources = ((try? ctx.fetch(FetchDescriptor<Expense>())) ?? []).filter { $0.repeatRule != nil }
+        let sources = ((try? ctx.fetch(FetchDescriptor<Expense>())) ?? []).filter { $0.isMine && $0.repeatRule != nil }
         var made = 0
         for src in sources {
             guard let rule = src.repeatRule.flatMap(RepeatRule.init(rawValue:)) else { src.repeatRule = nil; continue }
             let base = Calendar.current.startOfDay(for: src.date)
-            while made < 400, let when = Calendar.current.date(byAdding: rule.unit, value: max(src.repeatIndex, 1), to: base),
-                  when <= today {
-                src.repeatIndex = max(src.repeatIndex, 1) + 1
+            while made < 400 {
+                let idx = max(src.repeatIndex, 1)
+                guard let when = Calendar.current.date(byAdding: rule.unit, value: idx, to: base), when <= today else { break }
+                src.repeatIndex = idx + 1
                 guard src.profile?.trips.trip(on: when) != nil else { continue }
                 let copy = Expense(amount: src.amount, currency: src.currency, rate: src.rate, usdAmount: src.usdAmount,
                                    category: src.category, note: src.note, date: when)

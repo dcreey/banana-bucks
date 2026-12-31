@@ -2,10 +2,13 @@ import SwiftUI
 import SwiftData
 import MapKit
 
-func shortDate(_ d: Date) -> String { d.formatted(.dateTime.month(.abbreviated).day().locale(Lang.locale)) }
-func range(_ a: Date, _ b: Date?) -> String {
-    guard let b else { return "\(shortDate(a)) – \(tr("Ongoing"))" }
-    return a == b ? shortDate(a) : "\(shortDate(a)) – \(shortDate(b))"
+func shortDate(_ d: Date, year: Bool = false) -> String {
+    year ? d.formatted(.dateTime.month(.abbreviated).day().year().locale(Lang.locale))
+         : d.formatted(.dateTime.month(.abbreviated).day().locale(Lang.locale))
+}
+func range(_ a: Date, _ b: Date?, year: Bool = false) -> String {
+    guard let b else { return "\(shortDate(a, year: year)) – \(tr("Ongoing"))" }
+    return a == b ? shortDate(a, year: year) : "\(shortDate(a, year: year)) – \(shortDate(b, year: year))"
 }
 
 func tripRange(_ t: Trip) -> String { range(t.start, t.end) }
@@ -47,9 +50,9 @@ struct TripEditor: View {
                 Text("Expenses dated within these days join the trip automatically.")
                     .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                 TripPlacesSection(places: $places)
-                if let trip { TripSharingSection(trip: trip) }
-                if let trip { TripBudgetEditor(trip: trip) }
-                if trip != nil {
+                if let trip {
+                    TripSharingSection(trip: trip)
+                    TripBudgetEditor(trip: trip)
                     Button("Delete trip", role: .destructive) { confirmDelete = true }.padding(.top, 8)
                 }
             }
@@ -85,7 +88,7 @@ struct TripEditor: View {
             trip.name = trimmed
             trip.startDate = Calendar.current.startOfDay(for: start)
             trip.endDate = hasEnd ? Calendar.current.startOfDay(for: end) : nil
-            let placesChanged = trip.places.map(\.id) != places.map(\.id)
+            let placesChanged = trip.places != places
             trip.places = places
             try? ctx.save()
             EventLog.tripSaved(trip)

@@ -47,7 +47,7 @@ struct TripSharingSection: View {
     let trip: Trip
     @State private var busy = false
     @State private var confirm = false
-    @State private var coordinator: AnyObject?
+    @State private var coordinator: ShareCoordinator?
     @AppStorage("shareName") private var shareName = ""
     @State private var nameDraft = ""
     private var cloud: CloudSync { CloudSync.shared }

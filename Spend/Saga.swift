@@ -66,7 +66,7 @@ enum Saga {
         return book
     }()
 
-    static var chapterCount: Int { book.over.count }
+    static var chapterCount: Int { min(book.over.count, book.good.count) }
 
     // MARK: The town
 
@@ -102,8 +102,12 @@ enum Saga {
         #if DEBUG
         if let fake = debugEntries() { return fake }
         #endif
+        return buildEntries(from: EventLog.closedWeeks(in: trip))
+    }
+
+    private static func buildEntries(from weeks: [(key: String, snap: WeekCloseSnap)]) -> [SagaEntry] {
         var health = 0, good = 0, over = 0
-        return EventLog.closedWeeks(in: trip).map { key, snap in
+        return weeks.map { key, snap in
             let outcome: Outcome = snap.over > 0 ? .over : .good
             let told = outcome == .good ? good : over
             if outcome == .good { good += 1 } else { over += 1 }
@@ -117,8 +121,9 @@ enum Saga {
     static func health(_ entries: [SagaEntry]) -> Int { entries.last?.after ?? 0 }
 
     static func chapter(_ e: SagaEntry) -> Chapter? {
-        guard e.number > 0 else { return nil }
-        return (e.outcome == .good ? book.good : book.over)[e.number - 1]
+        let chapters = e.outcome == .good ? book.good : book.over
+        guard (1...chapters.count).contains(e.number) else { return nil }
+        return chapters[e.number - 1]
     }
 
     static func ending(_ e: SagaEntry) -> SagaEnding { e.outcome == .good ? book.goodEnding : book.overEnding }
@@ -129,17 +134,10 @@ enum Saga {
     /// `-sagaHistory GGO` stands in for every trip's history (G = under budget, O = over) so the town can be seen at any level.
     private static func debugEntries() -> [SagaEntry]? {
         guard let pattern = UserDefaults.standard.string(forKey: "sagaHistory") else { return nil }
-        var health = 0, good = 0, over = 0
-        return pattern.uppercased().enumerated().map { i, c in
-            let outcome: Outcome = c == "G" ? .good : .over
-            let told = outcome == .good ? good : over
-            if outcome == .good { good += 1 } else { over += 1 }
-            let before = health
-            health = min(healthRange.upperBound, max(healthRange.lowerBound, health + (outcome == .good ? 1 : -1)))
+        return buildEntries(from: pattern.uppercased().enumerated().map { i, c in
             let day = Date(timeIntervalSince1970: 1_700_000_000 + Double(i) * 7 * 86400)
-            return SagaEntry(key: "debug|\(i)", outcome: outcome, number: told < chapterCount ? told + 1 : 0, amount: 42.5,
-                             from: day, to: day.addingTimeInterval(6 * 86400), before: before, after: health, history: nil)
-        }
+            return ("debug|\(i)", WeekCloseSnap(from: day, to: day.addingTimeInterval(6 * 86400), over: c == "G" ? -42.5 : 42.5))
+        })
     }
     #endif
 }

@@ -16,23 +16,17 @@ enum Lang {
     }
     static var locale: Locale { current.locale }
 
-    private static func bundle(for lang: AppLanguage) -> Bundle {
-        Bundle.main.path(forResource: lang.rawValue, ofType: "lproj").flatMap(Bundle.init(path:)) ?? .main
-    }
-
-    static func tr(_ key: String, _ args: CVarArg...) -> String {
-        let format = bundle(for: current).localizedString(forKey: key, value: key, table: nil)
-        return args.isEmpty ? format : String(format: format, locale: locale, arguments: args)
-    }
+    private static let bundles: [AppLanguage: Bundle] = Dictionary(uniqueKeysWithValues: AppLanguage.allCases.map { lang in
+        (lang, Bundle.main.path(forResource: lang.rawValue, ofType: "lproj").flatMap(Bundle.init(path:)) ?? .main)
+    })
 
     /// A string in a chosen language, whatever the app is set to (used to read a story in the other language).
     static func text(_ key: String, in lang: AppLanguage) -> String {
-        bundle(for: lang).localizedString(forKey: key, value: key, table: nil)
+        (bundles[lang] ?? .main).localizedString(forKey: key, value: key, table: nil)
     }
-
 }
 
 func tr(_ key: String, _ args: CVarArg...) -> String {
-    let format = Lang.tr(key)
+    let format = Lang.text(key, in: Lang.current)
     return args.isEmpty ? format : String(format: format, locale: Lang.locale, arguments: args)
 }

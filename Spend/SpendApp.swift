@@ -77,16 +77,16 @@ struct RootView: View {
             activeID = d.string(forKey: "activeProfile") ?? activeID
             tab = d.integer(forKey: "demoTab")
             if let m = d.string(forKey: "demoBudget"), let v = Double(m) {      // a monthly budget for the active profile
-                var all = (UserDefaults.standard.string(forKey: "budgetPlans")?.data(using: .utf8)).flatMap { try? JSONDecoder().decode([String: BudgetPlan].self, from: $0) } ?? [:]
+                var all = BudgetPlan.plans(from: d.string(forKey: "budgetPlans"))
                 all[(try? ctx.fetch(FetchDescriptor<Profile>()))?.first?.id.uuidString ?? ""] = BudgetPlan(monthly: v, categories: [:])
-                UserDefaults.standard.set((try? JSONEncoder().encode(all)).flatMap { String(data: $0, encoding: .utf8) }, forKey: "budgetPlans")
+                d.set(JSONCodec.encode(all), forKey: "budgetPlans")
             }
             if let v = d.string(forKey: "demoPrepaid"), let usd = Double(v) { DemoData.addPrepaid(ctx, trip: "Oaxaca", usd: usd) }
             if let n = d.string(forKey: "demoDeleteTrip") { DemoData.deleteTrip(ctx, name: n) }
             if let n = d.string(forKey: "demoDeleteOwn") { DemoData.deleteOwn(ctx, note: n) }
             if d.bool(forKey: "demoInjectShare") { DemoData.injectSharedTrip(ctx) }
             if d.bool(forKey: "demoAdd") {
-                try? await Task.sleep(nanoseconds: 600_000_000)
+                try? await Task.sleep(for: .milliseconds(600))
                 showDemoAdd = true
             }
         }

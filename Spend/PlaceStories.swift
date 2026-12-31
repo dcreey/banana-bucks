@@ -16,8 +16,9 @@ enum PlaceStories {
     static func passage(for places: [TripPlace], week: Int, seed: String, avoid: Set<String>) async -> PlaceHistory? {
         guard !places.isEmpty else { return nil }
         return await withDeadline(seconds: 6) {
+            let start = max(week, 0)
             for offset in 0..<places.count {
-                var place = places[(week + offset) % places.count]
+                var place = places[(start + offset) % places.count]
                 if place.wikiEN == nil && place.wikiES == nil {
                     let t = await titles(for: place)
                     place.wikiEN = t.en
@@ -86,6 +87,8 @@ enum PlaceStories {
                "invasi", "hambruna", "motín$", "tortur", "persecu", "holocausto", "pereci"],
     ]
 
+    private static let yearRegex = try? NSRegularExpression(pattern: "\\b(1[0-9]{3}|20[0-2][0-9]|[5-9][0-9]{2})\\b")
+
     /// One or two sentences from the article's history or economy sections that carry a year, preferring ones about money,
     /// trade, booms and busts. The same week (seed) always picks the same passage; passages already told are skipped.
     static func pick(from article: String, lang: String, seed: String, avoid: Set<String>) -> String? {
@@ -94,7 +97,7 @@ enum PlaceStories {
             $0.hasSuffix("$") ? NSRegularExpression.escapedPattern(for: String($0.dropLast())) + "\\b"
                               : NSRegularExpression.escapedPattern(for: $0)
         }.joined(separator: "|")
-        let grim = try? NSRegularExpression(pattern: "\\b(" + grimPattern + ")", options: .caseInsensitive)
+        let grim = grimPattern.isEmpty ? nil : try? NSRegularExpression(pattern: "\\b(" + grimPattern + ")", options: .caseInsensitive)
         var inSection = false
         var paragraphs: [String] = []
         for line in article.components(separatedBy: "\n") {
@@ -107,13 +110,12 @@ enum PlaceStories {
             }
             if inSection, trimmed.count > 80 { paragraphs.append(trimmed) }
         }
-        let year = try? NSRegularExpression(pattern: "\\b(1[0-9]{3}|20[0-2][0-9]|[5-9][0-9]{2})\\b")
         var candidates: [(text: String, score: Int)] = []
         for p in paragraphs {
             let sentences = split(p, lang: lang)
             for (i, s) in sentences.enumerated() {
                 guard (70...320).contains(s.count), s.first?.isUppercase == true,
-                      year?.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil else { continue }
+                      yearRegex?.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil else { continue }
                 var text = s
                 if text.count < 200, i + 1 < sentences.count, text.count + sentences[i + 1].count < 360 {
                     text += " " + sentences[i + 1]

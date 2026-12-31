@@ -2,19 +2,46 @@ import Foundation
 
 // The budget and report arithmetic, kept out of the views so the unit tests can run it on a Mac without a simulator.
 
+/// UTF-8 JSON coding for values stored as strings in SwiftData or UserDefaults.
+enum JSONCodec {
+    static func decode<T: Decodable>(_ type: T.Type, from string: String?) -> T? {
+        guard let string, !string.isEmpty, let data = string.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+    static func encode<T: Encodable>(_ value: T) -> String? {
+        (try? JSONEncoder().encode(value)).flatMap { String(data: $0, encoding: .utf8) }
+    }
+}
+
 /// Amounts as people type them, and as they are stored.
 enum Money {
     /// What was typed, with either a comma or a point for the decimals. Nothing, or something unreadable, is 0.
-    static func parse(_ text: String) -> Double { Double(text.replacingOccurrences(of: ",", with: ".")) ?? 0 }
+    static func parse(_ text: String) -> Double {
+        guard let v = Double(text.replacingOccurrences(of: ",", with: ".")), v.isFinite else { return 0 }
+        return v
+    }
+    /// Keeps digits and at most one decimal separator (`.` or `,`).
+    static func sanitizeInput(_ text: String) -> String {
+        var seenSep = false
+        return text.filter { ch in
+            if ch.isNumber { return true }
+            if (ch == "." || ch == ","), !seenSep { seenSep = true; return true }
+            return false
+        }
+    }
     /// An amount as text to edit: "12" for 12, "12.5" for 12.5.
     /// Never "1e+20": the budget field keeps only digits and separators, and would read that as 120.
     static func text(_ v: Double) -> String {
+        guard v.isFinite else { return "0" }
         if v.rounded() == v { return String(format: "%.0f", v) }
         let s = String(v)
         return s.contains("e") ? String(format: "%.10f", v) : s
     }
     /// `amount` in dollars, to the cent. `rate` is units of the currency per dollar.
-    static func usd(_ amount: Double, rate: Double) -> Double { (amount / rate * 100).rounded() / 100 }
+    static func usd(_ amount: Double, rate: Double) -> Double {
+        guard amount.isFinite, rate > 0, rate.isFinite else { return 0 }
+        return (amount / rate * 100).rounded() / 100
+    }
 }
 
 /// One monthly spending limit, plus optional monthly limits per category, kept per profile. It applies to every trip:
@@ -25,14 +52,20 @@ struct BudgetPlan: Codable, Equatable {
 
     var isEmpty: Bool { monthly <= 0 && !categories.values.contains { $0 > 0 } }
 
+    static func plans(from json: String?) -> [String: BudgetPlan] {
+        JSONCodec.decode([String: BudgetPlan].self, from: json) ?? [:]
+    }
+
     /// The part of `monthly` that `from...to` covers, counting each calendar month by the fraction of it the range takes.
     func allowance(_ monthly: Double, from: Date, to: Date) -> Double {
         let cal = Calendar.current
+        let start = cal.startOfDay(for: from), end = cal.startOfDay(for: to)
+        guard start <= end else { return 0 }
         var total = 0.0
-        var cursor = from.monthStart
-        while cursor <= to {
-            let next = cal.date(byAdding: .month, value: 1, to: cursor) ?? to.addingTimeInterval(86400)
-            let lo = max(cursor, from), hi = min(cal.date(byAdding: .day, value: -1, to: next) ?? next, to)
+        var cursor = start.monthStart
+        while cursor <= end {
+            let next = cal.date(byAdding: .month, value: 1, to: cursor) ?? end.addingTimeInterval(86400)
+            let lo = max(cursor, start), hi = min(cal.date(byAdding: .day, value: -1, to: next) ?? next, end)
             let days = cal.dayCount(from: lo, through: hi)
             let inMonth = cal.range(of: .day, in: .month, for: cursor)?.count ?? 30
             total += monthly * Double(days) / Double(inMonth)
@@ -80,6 +113,12 @@ struct TripBucket: Identifiable {
 }
 
 extension Trip {
+    /// The budget in force for this trip: its own when shared or explicitly set, else the profile's monthly budget.
+    func effectivePlan(profilePlans: [String: BudgetPlan]) -> BudgetPlan {
+        let fallback = profile.flatMap { profilePlans[$0.id.uuidString] } ?? BudgetPlan()
+        return usesTripPlan ? (tripPlan ?? fallback) : fallback
+    }
+
     /// Weeks or months that have started, newest first. A trip that hasn't begun has none.
     func buckets(_ scope: ReportScope) -> [TripBucket] {
         let cal = Calendar.current
@@ -114,5 +153,4 @@ extension Date {
         cal.firstWeekday = 2
         return cal.dateInterval(of: .weekOfYear, for: self)?.start ?? self
     }
-    func addingWeeks(_ n: Int) -> Date { Calendar.current.date(byAdding: .weekOfYear, value: n, to: self) ?? self }
 }

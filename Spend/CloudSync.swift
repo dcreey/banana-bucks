@@ -96,6 +96,8 @@ import UIKit
     }
 
     private func engine(for role: String) -> Engine? { role == "participant" ? sharedEngine : privateEngine }
+    private func database(for role: String, in c: CKContainer) -> CKDatabase { role == "participant" ? c.sharedCloudDatabase : c.privateCloudDatabase }
+    private func shareRecordID(in zone: CKRecordZone.ID) -> CKRecord.ID { CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: zone) }
 
     /// Our own trip is about to be shared: its zone has to exist before anything can be saved into it.
     func prepareZone(for t: Trip) {
@@ -156,14 +158,14 @@ import UIKit
         let c = container
         var names = EventLog.personNames
         for t in ((try? ctx.fetch(FetchDescriptor<Trip>())) ?? []) where t.isShared {
-            let db = t.cloudRole == "participant" ? c.sharedCloudDatabase : c.privateCloudDatabase
-            let id = CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: zoneID(for: t))
-            guard let share = try? await db.record(for: id) as? CKShare else { continue }
+            let db = database(for: t.cloudRole, in: c)
+            guard let share = try? await db.record(for: shareRecordID(in: zoneID(for: t))) as? CKShare else { continue }
             func full(_ p: CKShare.Participant) -> String? {
-                p.userIdentity.nameComponents.map { PersonNameComponentsFormatter.localizedString(from: $0, style: .default, options: []) }
+                let s = p.userIdentity.nameComponents.map { PersonNameComponentsFormatter.localizedString(from: $0, style: .default, options: []) }
+                return s?.isEmpty == false ? s : nil
             }
             for p in share.participants {
-                guard let name = full(p), !name.isEmpty else { continue }
+                guard let name = full(p) else { continue }
                 if let rid = p.userIdentity.userRecordID?.recordName { names[rid] = name }
                 else if p.role == .owner, t.cloudRole == "participant" { names[t.cloudZoneOwner] = name }
             }
@@ -171,8 +173,8 @@ import UIKit
                 // iCloud may not say which person is which; with exactly one other person it is unambiguous.
                 let others = Set(EventLog.events(scope: t.id.uuidString, in: ctx).map(\.person)).subtracting([EventLog.personID])
                 let unresolved = others.filter { names[$0] == nil }
-                let named = share.participants.filter { $0.role != .owner && full($0) != nil }
-                if unresolved.count == 1, named.count == 1, let who = unresolved.first, let n = named.first.flatMap(full) { names[who] = n }
+                let named = share.participants.compactMap { $0.role != .owner ? full($0) : nil }
+                if unresolved.count == 1, named.count == 1, let who = unresolved.first, let n = named.first { names[who] = n }
             }
         }
         if names != EventLog.personNames { EventLog.personNames = names }
@@ -183,10 +185,9 @@ import UIKit
     /// Creates (or finds) the iCloud share for a trip we own, ready for `UICloudSharingController`.
     func share(for t: Trip) async throws -> (CKShare, CKContainer) {
         let c = container
-        let db = t.cloudRole == "participant" ? c.sharedCloudDatabase : c.privateCloudDatabase
+        let db = database(for: t.cloudRole, in: c)
         let zone = zoneID(for: t)
-        let shareID = CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: zone)
-        if t.isShared, let existing = try? await db.record(for: shareID) as? CKShare { return (existing, c) }
+        if t.isShared, let existing = try? await db.record(for: shareRecordID(in: zone)) as? CKShare { return (existing, c) }
         _ = try await db.save(CKRecordZone(zoneID: zone))
         let share = CKShare(recordZoneID: zone)
         share[CKShare.SystemFieldKey.title] = t.name as CKRecordValue
@@ -204,7 +205,7 @@ import UIKit
         if role == "owner" {
             privateEngine?.engine.state.add(pendingDatabaseChanges: [.deleteZone(zone)])
         } else {
-            let share = CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: zone)
+            let share = shareRecordID(in: zone)
             let db = container.sharedCloudDatabase
             Task { _ = try? await db.deleteRecord(withID: share) }
         }

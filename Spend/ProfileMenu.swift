@@ -3,7 +3,6 @@ import SwiftData
 
 /// Toolbar menu to switch profiles (or add one). Each profile has its own expenses and trips.
 struct ProfileMenu: View {
-    @Environment(\.modelContext) private var ctx
     @Query(sort: \Profile.createdAt) private var profiles: [Profile]
     @AppStorage("activeProfile") private var activeID = ""
     @AppStorage("language") private var language = AppLanguage.es.rawValue

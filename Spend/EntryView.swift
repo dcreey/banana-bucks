@@ -38,8 +38,9 @@ struct EntryView: View {
     private var currentProfile: Profile? { editing?.profile ?? profiles.active(activeID) }
     private var trips: [Trip] { allTrips.filter { $0.profile?.id == currentProfile?.id } }
     private var amount: Double { Money.parse(amountText) }
+    private var isGeneratedCopy: Bool { editing.map { $0.repeatRule == nil && $0.seriesID != nil } ?? false }
     private var rate: Double {
-        if let editing, editing.currency == currency { return editing.rate }
+        if let editing, editing.currency == currency, editing.rate > 0 { return editing.rate }
         return fx.rate(for: currency)
     }
     private var usdValue: Double { amount / rate }
@@ -102,12 +103,7 @@ struct EntryView: View {
                     .keyboardType(.decimalPad)
                     .focused($amountFocused)
                     .onChange(of: amountText) { _, v in
-                        var seenSep = false
-                        let cleaned = v.filter { ch in
-                            if ch.isNumber { return true }
-                            if (ch == "." || ch == ","), !seenSep { seenSep = true; return true }
-                            return false
-                        }
+                        let cleaned = Money.sanitizeInput(v)
                         if cleaned != v { amountText = cleaned }
                     }
             }
@@ -211,8 +207,7 @@ struct EntryView: View {
     /// Repeats make ordinary expenses on later dates, so they don't mix with either kind of spread. A generated copy
     /// can't repeat itself.
     @ViewBuilder private var repeatSection: some View {
-        let isCopy = editing.map { $0.repeatRule == nil && $0.seriesID != nil } ?? false
-        if !spread && !spanTrip && !isCopy {
+        if !spread && !spanTrip && !isGeneratedCopy {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
                     Label("Repeat", systemImage: "repeat")
@@ -280,7 +275,7 @@ struct EntryView: View {
                 } label: { Label("Add date", systemImage: "plus") }
                     .buttonStyle(YellowButtonStyle())
                     .frame(maxWidth: .infinity).padding(14)
-                Text("\(tr("%@ per date", usd(usdValue / Double(max(spreadDates.count, 1)))))")
+                Text(tr("%@ per date", usd(usdValue / Double(max(spreadDates.count, 1)))))
                     .font(.footnote).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding([.horizontal, .bottom], 14)
@@ -370,7 +365,7 @@ struct EntryView: View {
     private func applyRepeat(to e: Expense) {
         let allowed = !spread && !spanTrip
         guard allowed, let rule = RepeatRule(rawValue: repeatChoice) else {
-            if !(editing.map { $0.repeatRule == nil && $0.seriesID != nil } ?? false) { e.repeatRule = nil }
+            if !isGeneratedCopy { e.repeatRule = nil }
             return
         }
         if e.repeatRule != rule.rawValue {

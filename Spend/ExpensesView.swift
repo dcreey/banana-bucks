@@ -102,24 +102,14 @@ struct ExpensesView: View {
                             .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                             .padding(.horizontal, 12).padding(.vertical, 5)
                             .background(Capsule().fill(Theme.card))) {
-                                ForEach(group.items) { e in
-                                    Button { if e.isMine { editing = e } } label: { ExpenseRow(expense: e) }.foregroundStyle(.primary)
-                                        .deleteDisabled(!e.isMine)
-                                }
-                                .onDelete { idx in idx.forEach { if group.items[$0].isMine { EventLog.delete(group.items[$0], in: ctx) } } }
-                                .listRowBackground(Theme.card)
+                                expenseRows(group.items)
                             }
                         }
                         if !wholeTrip.isEmpty {
                             Section(header: Text("Whole trip").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                                 .padding(.horizontal, 12).padding(.vertical, 5)
                                 .background(Capsule().fill(Theme.card))) {
-                                ForEach(wholeTrip) { e in
-                                    Button { if e.isMine { editing = e } } label: { ExpenseRow(expense: e) }.foregroundStyle(.primary)
-                                        .deleteDisabled(!e.isMine)
-                                }
-                                .onDelete { idx in idx.forEach { if wholeTrip[$0].isMine { EventLog.delete(wholeTrip[$0], in: ctx) } } }
-                                .listRowBackground(Theme.card)
+                                expenseRows(wholeTrip)
                             }
                         }
                     }
@@ -137,6 +127,15 @@ struct ExpensesView: View {
             .sheet(isPresented: $showAdd) { EntryView() }
             .sheet(item: $editing) { EntryView(editing: $0) }
         }
+    }
+
+    @ViewBuilder private func expenseRows(_ items: [Expense]) -> some View {
+        ForEach(items) { e in
+            Button { if e.isMine { editing = e } } label: { ExpenseRow(expense: e) }.foregroundStyle(.primary)
+                .deleteDisabled(!e.isMine)
+        }
+        .onDelete { idx in idx.forEach { if items[$0].isMine { EventLog.delete(items[$0], in: ctx) } } }
+        .listRowBackground(Theme.card)
     }
 
     private func title(_ day: Date) -> String {
@@ -158,7 +157,7 @@ struct ExpenseRow: View {
     var body: some View {
         let e = expense, c = Categories.info(e.category)
         var parts: [String] = []
-        if showDate && !e.spansTrip { parts.append(e.date.formatted(.dateTime.month(.abbreviated).day().locale(Lang.locale))) }
+        if showDate && !e.spansTrip { parts.append(shortDate(e.date)) }
         if e.currency != "USD" { parts.append(e.amount.formatted(.currency(code: e.currency))) }
         if let t = trip { parts.append(t.name) }
         if e.spansTrip { parts.append(tr("Spread across trip")) }
@@ -169,10 +168,10 @@ struct ExpenseRow: View {
                 Text(e.note.isEmpty ? c.title : e.note)
                 if e.authorID != nil || !parts.isEmpty {
                     HStack(spacing: 6) {
-                        if e.authorID != nil {
+                        if let authorID = e.authorID {
                             HStack(spacing: 3) {
                                 Image(systemName: "person.fill")
-                                Text(EventLog.name(for: e.authorID ?? "", stored: e.authorName)).lineLimit(1)
+                                Text(EventLog.name(for: authorID, stored: e.authorName)).lineLimit(1)
                             }
                             .font(.caption2.weight(.semibold)).fixedSize()
                             .padding(.horizontal, 7).padding(.vertical, 2)

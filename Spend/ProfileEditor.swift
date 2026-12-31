@@ -122,6 +122,7 @@ struct ProfileEditor: View {
     static func thumbnail(_ data: Data) -> Data? {
         guard let image = UIImage(data: data) else { return nil }
         let side = min(image.size.width, image.size.height)
+        guard side > 0 else { return nil }
         let target = CGSize(width: 256, height: 256)
         let scale = target.width / side
         let renderer = UIGraphicsImageRenderer(size: target)

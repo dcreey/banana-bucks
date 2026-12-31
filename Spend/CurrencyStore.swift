@@ -20,9 +20,9 @@ import Observation
         "DKK": 6.9, "PLN": 4, "CZK": 23, "HUF": 360, "ILS": 3.7, "AED": 3.67, "EGP": 49, "MAD": 9.8,
     ]
 
-    /// The feed's rates over the estimates. A rate of zero or less is a mistake in the feed: converting with it would divide by zero.
+    /// The feed's rates over the estimates. A rate of zero or less (or non-finite) is a mistake in the feed: converting with it would divide by zero.
     private static func withFallback(_ feed: [String: Double]) -> [String: Double] {
-        fallback.merging(feed.filter { $0.value > 0 }) { _, new in new }
+        fallback.merging(feed.filter { $0.value > 0 && $0.value.isFinite }) { _, new in new }
     }
 
     init() {
@@ -60,12 +60,14 @@ import Observation
         var req = URLRequest(url: url)
         req.timeoutInterval = 8
         struct Response: Decodable { let result: String; let rates: [String: Double] }
-        guard let (data, _) = try? await URLSession.shared.data(for: req),
+        guard let (data, response) = try? await URLSession.shared.data(for: req),
+              (response as? HTTPURLResponse)?.statusCode == 200,
               let r = try? JSONDecoder().decode(Response.self, from: data),
-              r.result == "success", r.rates["EUR"] != nil else { return }
-        rates = Self.withFallback(r.rates)
+              r.result == "success", let eur = r.rates["EUR"], eur > 0, eur.isFinite else { return }
+        let valid = r.rates.filter { $0.value > 0 && $0.value.isFinite }
+        rates = Self.withFallback(valid)
         updated = Date()
-        defaults.set(try? JSONEncoder().encode(r.rates), forKey: "rates")
+        defaults.set(try? JSONEncoder().encode(valid), forKey: "rates")
         defaults.set(updated, forKey: "ratesUpdated")
     }
 }

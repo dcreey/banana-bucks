@@ -105,7 +105,7 @@ struct SettingsView: View {
                                     if let label = EventLog.sharingLabel(t) {
                                         Label(label, systemImage: "person.2.fill").font(.caption).foregroundStyle(Theme.accent)
                                     }
-                                    Text("\(t.start.formatted(.dateTime.month(.abbreviated).day().year().locale(Lang.locale))) – \(t.end.map { $0.formatted(.dateTime.month(.abbreviated).day().year().locale(Lang.locale)) } ?? tr("Ongoing"))")
+                                    Text(range(t.start, t.end, year: true))
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                             }
@@ -148,8 +148,7 @@ struct SettingsView: View {
                 Button("Delete", role: .destructive) {
                     if let p = pendingDelete {
                         if p.id == current?.id { activeID = profiles.first { $0.id != p.id }?.id.uuidString ?? "" }
-                        for e in p.expenses { EventLog.delete(e, in: ctx) }
-                        ctx.delete(p)
+                        EventLog.deleteProfile(p, in: ctx)
                     }
                     pendingDelete = nil
                 }
@@ -196,8 +195,10 @@ private struct AppIconPicker: View {
 
     private func choose(_ o: Option) {
         guard o.id != current else { return }
-        UIApplication.shared.setAlternateIconName(o.id.isEmpty ? nil : o.id) { error in
-            if error == nil { current = o.id }
+        Task {
+            if (try? await UIApplication.shared.setAlternateIconName(o.id.isEmpty ? nil : o.id)) != nil {
+                current = o.id
+            }
         }
     }
 }

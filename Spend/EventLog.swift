@@ -63,18 +63,21 @@ extension Notification.Name {
         set { defaults.set(newValue, forKey: "personID") }
     }
 
+    private static func activeProfile(in ctx: ModelContext?) -> Profile? {
+        guard let ctx, let profiles = try? ctx.fetch(FetchDescriptor<Profile>(sortBy: [SortDescriptor(\.createdAt)])) else { return nil }
+        return profiles.active(defaults.string(forKey: "activeProfile") ?? "")
+    }
+
     /// What friends see next to our expenses: the name set under Settings, else the active profile's name.
     static func displayName(in ctx: ModelContext? = nil) -> String {
         let set = defaults.string(forKey: "shareName")?.trimmingCharacters(in: .whitespaces) ?? ""
-        if !set.isEmpty { return set }
-        let profiles = ((try? ctx?.fetch(FetchDescriptor<Profile>(sortBy: [SortDescriptor(\.createdAt)]))) ?? nil) ?? []
-        return profiles.active(defaults.string(forKey: "activeProfile") ?? "")?.name ?? ""
+        return set.isEmpty ? (activeProfile(in: ctx)?.name ?? "") : set
     }
 
     /// Names iCloud gave us for the people on shared trips, by person id. Filled in by `CloudSync.refreshNames`.
     static var personNames: [String: String] {
-        get { (defaults.string(forKey: "personNames")?.data(using: .utf8)).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:] }
-        set { defaults.set((try? JSONEncoder().encode(newValue)).flatMap { String(data: $0, encoding: .utf8) }, forKey: "personNames") }
+        get { JSONCodec.decode([String: String].self, from: defaults.string(forKey: "personNames")) ?? [:] }
+        set { defaults.set(JSONCodec.encode(newValue), forKey: "personNames") }
     }
 
     /// What to call someone: the name they typed, else the name iCloud has for them, else "Someone".
@@ -156,6 +159,10 @@ extension Notification.Name {
         return t.id.uuidString
     }
 
+    private static func activeScope(of ev: ExpenseEvent?) -> String? {
+        ev.flatMap { $0.kind == SyncEvent.Kind.delete.rawValue ? nil : $0.scope }
+    }
+
     // MARK: Recording
 
     @discardableResult
@@ -174,8 +181,7 @@ extension Notification.Name {
     /// Call after an expense of ours was created or changed.
     static func recordSaved(_ e: Expense) {
         guard e.isMine, let ctx = e.modelContext else { return }
-        let id = e.id.uuidString, now = scope(of: e), prev = latest(entity: id, in: ctx)
-        let prevScope = prev.flatMap { $0.kind == SyncEvent.Kind.delete.rawValue ? nil : $0.scope }
+        let id = e.id.uuidString, now = scope(of: e), prev = latest(entity: id, in: ctx), prevScope = activeScope(of: prev)
         // Moved out of a shared trip: tell the friends it is gone from there.
         if let prevScope, prevScope != now {
             emit(ctx, scope: prevScope, kind: .delete, entity: "expense", entityID: id, payload: nil)
@@ -188,9 +194,7 @@ extension Notification.Name {
     static func recordDeleted(_ e: Expense) {
         guard e.isMine, let ctx = e.modelContext else { return }
         let id = e.id.uuidString
-        let prev = latest(entity: id, in: ctx)
-        let scope = prev.flatMap { $0.kind == SyncEvent.Kind.delete.rawValue ? nil : $0.scope }
-        emit(ctx, scope: scope, kind: .delete, entity: "expense", entityID: id, payload: nil)
+        emit(ctx, scope: activeScope(of: latest(entity: id, in: ctx)), kind: .delete, entity: "expense", entityID: id, payload: nil)
     }
 
     /// Deletes our own expense, leaving a record of it, or just removes a friend's copy.
@@ -214,9 +218,9 @@ extension Notification.Name {
         let name = displayName(in: profiles.first?.modelContext)
         guard !name.isEmpty, defaults.string(forKey: "announcedName") != name else { return }
         defaults.set(name, forKey: "announcedName")
-        for p in profiles { for e in p.expenses where e.isMine && !e.isDeleted && scope(of: e) != nil {
-            guard let ctx = e.modelContext else { continue }
-            emit(ctx, scope: scope(of: e), kind: .update, entity: "expense", entityID: e.id.uuidString, payload: encode(snapshot(e)))
+        for p in profiles { for e in p.expenses where e.isMine && !e.isDeleted {
+            guard let ctx = e.modelContext, let sc = scope(of: e) else { continue }
+            emit(ctx, scope: sc, kind: .update, entity: "expense", entityID: e.id.uuidString, payload: encode(snapshot(e)))
         } }
     }
 
@@ -225,22 +229,19 @@ extension Notification.Name {
         guard let profile else { return }
         for e in profile.expenses where e.isMine && !e.isDeleted {
             guard let ctx = e.modelContext else { continue }
-            let now = scope(of: e)
-            let prev = latest(entity: e.id.uuidString, in: ctx)
-            let prevScope = prev.flatMap { $0.kind == SyncEvent.Kind.delete.rawValue ? nil : $0.scope }
-            if prevScope != now { recordSaved(e) }
+            if activeScope(of: latest(entity: e.id.uuidString, in: ctx)) != scope(of: e) { recordSaved(e) }
         }
     }
 
     /// The monthly budget this phone has under Budget for the trip's profile.
     private static func profilePlan(of t: Trip) -> BudgetPlan? {
-        let all = (defaults.string(forKey: "budgetPlans")?.data(using: .utf8)).flatMap { try? JSONDecoder().decode([String: BudgetPlan].self, from: $0) } ?? [:]
+        let all = BudgetPlan.plans(from: defaults.string(forKey: "budgetPlans"))
         return t.profile.flatMap { all[$0.id.uuidString] }
     }
 
     /// Saves a new budget on a trip and, if the trip is shared, tells everyone on it.
     static func setBudget(_ plan: BudgetPlan, on t: Trip) {
-        t.budgetJSON = (try? JSONEncoder().encode(plan)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        t.budgetJSON = JSONCodec.encode(plan) ?? ""
         publishBudget(t)
     }
 
@@ -265,8 +266,8 @@ extension Notification.Name {
     }
 
     static var pendingOver: [PendingOver] {
-        get { (defaults.string(forKey: "pendingOver")?.data(using: .utf8)).flatMap { try? JSONDecoder().decode([PendingOver].self, from: $0) } ?? [] }
-        set { defaults.set((try? JSONEncoder().encode(newValue)).flatMap { String(data: $0, encoding: .utf8) }, forKey: "pendingOver") }
+        get { JSONCodec.decode([PendingOver].self, from: defaults.string(forKey: "pendingOver")) ?? [] }
+        set { defaults.set(JSONCodec.encode(newValue), forKey: "pendingOver") }
     }
 
     /// Takes the oldest unseen over-budget week of a friend, if there is one.
@@ -325,17 +326,20 @@ extension Notification.Name {
         return handledWeeks.contains(key)
     }
 
+    private static func winningWeekCloses(in t: Trip) -> [(key: String, win: SyncEvent, snap: WeekCloseSnap)] {
+        guard let ctx = t.modelContext else { return [] }
+        let all = events(scope: t.id.uuidString, in: ctx).filter { $0.entity == "weekClose" }
+        return Dictionary(grouping: all, by: \.entityID).compactMap { key, group in
+            guard let win = SyncCore.winner(group), win.kind != .delete,
+                  let snap = win.payload.flatMap({ decode(WeekCloseSnap.self, from: $0) }) else { return nil }
+            return (key, win, snap)
+        }
+    }
+
     /// Every closed week on a trip and what was recorded with it, oldest first. Ordered by the week's own dates (the key
     /// breaks ties), so every phone puts them in the same order.
     static func closedWeeks(in t: Trip) -> [(key: String, snap: WeekCloseSnap)] {
-        guard let ctx = t.modelContext else { return [] }
-        let all = events(scope: t.id.uuidString, in: ctx).filter { $0.entity == "weekClose" }
-        return Dictionary(grouping: all, by: \.entityID).compactMap { key, group -> (key: String, snap: WeekCloseSnap)? in
-            guard let win = SyncCore.winner(group), win.kind != .delete,
-                  let snap = win.payload.flatMap({ decode(WeekCloseSnap.self, from: $0) }) else { return nil }
-            return (key, snap)
-        }
-        .sorted { ($0.snap.from, $0.key) < ($1.snap.from, $1.key) }
+        winningWeekCloses(in: t).map { ($0.key, $0.snap) }.sorted { ($0.snap.from, $0.key) < ($1.snap.from, $1.key) }
     }
 
     /// Closes a week: fetches a passage of real history about one of the trip's places (briefly; without a connection the
@@ -398,12 +402,10 @@ extension Notification.Name {
 
     /// Every week closed over budget on a trip, newest first, by whom.
     static func weeksOver(in t: Trip) -> [(who: String, mine: Bool, snap: WeekCloseSnap)] {
-        guard let ctx = t.modelContext else { return [] }
-        let all = events(scope: t.id.uuidString, in: ctx).filter { $0.entity == "weekClose" }
-        return Dictionary(grouping: all, by: \.entityID).values.compactMap { group in
-            guard let win = SyncCore.winner(group), win.kind != .delete, let snap = win.payload.flatMap({ decode(WeekCloseSnap.self, from: $0) }), snap.over > 0 else { return nil }
-            return (name(for: win.person, stored: win.authorName), win.person == personID, snap)
-        }.sorted { $0.snap.from > $1.snap.from }
+        winningWeekCloses(in: t)
+            .filter { $0.snap.over > 0 }
+            .map { (name(for: $0.win.person, stored: $0.win.authorName), $0.win.person == personID, $0.snap) }
+            .sorted { $0.snap.from > $1.snap.from }
     }
 
     /// Trips we own and have already shared get the budget we had, so friends see it without us touching anything.
@@ -419,7 +421,7 @@ extension Notification.Name {
         guard let ctx = t.modelContext else { return }
         if t.cloudRole.isEmpty { t.cloudRole = "owner" }
         if t.budgetJSON.isEmpty, let plan = profilePlan(of: t), !plan.isEmpty {
-            t.budgetJSON = (try? JSONEncoder().encode(plan)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            t.budgetJSON = JSONCodec.encode(plan) ?? ""
         }
         try? ctx.save()
         CloudSync.shared.prepareZone(for: t)
@@ -455,6 +457,14 @@ extension Notification.Name {
         refreshScopes(profile)
     }
 
+    /// Deletes a profile, leaving any shared trips first so friends keep their copies and no delete events go out.
+    static func deleteProfile(_ p: Profile, in ctx: ModelContext) {
+        for t in p.trips { t.leaveShare(ctx) }
+        for e in p.expenses where !e.isDeleted { delete(e, in: ctx) }
+        ctx.delete(p)
+        try? ctx.save()
+    }
+
     // MARK: Sync
 
     /// Events of one shared trip, for building a version vector or answering one.
@@ -472,26 +482,33 @@ extension Notification.Name {
         var scopes = Set<String>()
         var known: [String: Set<String>] = [:]
         var namedAt: [String: Int] = [:]
+        var names = personNames, namesChanged = false
+        var handled = handledWeeks, handledChanged = false
+        var told = toldWeeks, toldChanged = false
+        var maxLamport = defaults.integer(forKey: "eventLamport"), lamportChanged = false
         var pokeOver = false
         let knownTrips = Set(((try? ctx.fetch(FetchDescriptor<Trip>())) ?? []).map(\.id.uuidString))
+        let joined = joinedAt
         for e in incoming where e.author != deviceID {
             if known[e.scope] == nil { known[e.scope] = Set(events(scope: e.scope, in: ctx).map(\.id)) }
             if known[e.scope]!.contains(e.id) { continue }
             known[e.scope]!.insert(e.id)
             ctx.insert(ExpenseEvent(e))
             taken += 1
-            defaults.set(max(defaults.integer(forKey: "eventLamport"), e.lamport), forKey: "eventLamport")
+            if e.lamport > maxLamport { maxLamport = e.lamport; lamportChanged = true }
             scopes.insert(e.scope)
             if e.entity == "weekClose" {
-                if e.kind == .delete { handledWeeks.remove(e.entityID) }
-                else if !handledWeeks.contains(e.entityID), let snap = e.payload.flatMap({ decode(WeekCloseSnap.self, from: $0) }) {
-                    handledWeeks.insert(e.entityID)
+                if e.kind == .delete {
+                    if handled.remove(e.entityID) != nil { handledChanged = true }
+                } else if !handled.contains(e.entityID), let snap = e.payload.flatMap({ decode(WeekCloseSnap.self, from: $0) }) {
+                    handled.insert(e.entityID); handledChanged = true
                     // A trip we are only now joining, or a week closed before we joined: in the book, but no pop-up.
-                    let joining = !knownTrips.contains(e.scope) || e.time.timeIntervalSince1970 < (joinedAt[e.scope] ?? 0)
-                    if !toldWeeks.contains(e.entityID) {
-                        toldWeeks.insert(e.entityID)
+                    let joining = !knownTrips.contains(e.scope) || e.time.timeIntervalSince1970 < (joined[e.scope] ?? 0)
+                    if !told.contains(e.entityID) {
+                        told.insert(e.entityID); toldChanged = true
                         if !joining, e.time > Date().addingTimeInterval(-7 * 86400) {
-                            queueStory(PendingOver(scope: e.scope, person: e.person, name: name(for: e.person, stored: e.authorName),
+                            let display = e.authorName.isEmpty ? (names[e.person] ?? tr("Someone")) : e.authorName
+                            queueStory(PendingOver(scope: e.scope, person: e.person, name: display,
                                                    over: snap.over, from: snap.from, to: snap.to, key: e.entityID))
                             pokeOver = true
                         }
@@ -501,9 +518,13 @@ extension Notification.Name {
             // A name a person typed beats anything iCloud told us; the newest one wins.
             if !e.authorName.isEmpty, e.person != personID, namedAt[e.person, default: -1] < e.lamport {
                 namedAt[e.person] = e.lamport
-                var names = personNames; names[e.person] = e.authorName; personNames = names
+                names[e.person] = e.authorName; namesChanged = true
             }
         }
+        if lamportChanged { defaults.set(maxLamport, forKey: "eventLamport") }
+        if handledChanged { handledWeeks = handled }
+        if toldChanged { toldWeeks = told }
+        if namesChanged { personNames = names }
         try? ctx.save()
         if pokeOver { NotificationCenter.default.post(name: .friendWentOver, object: nil) }
         for scope in scopes { resolve(scope: scope, zoneOwner: zoneOwner, in: ctx) }
@@ -525,18 +546,17 @@ extension Notification.Name {
             t.cloudRole = "participant"
             t.cloudZoneOwner = zoneOwner
             joinedAt[scope] = Date().timeIntervalSince1970
-            let profiles = (try? ctx.fetch(FetchDescriptor<Profile>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
-            t.profile = profiles.active(defaults.string(forKey: "activeProfile") ?? "")
+            t.profile = activeProfile(in: ctx)
             ctx.insert(t)
             try? ctx.save()
             trip = t
             refreshScopes(t.profile)       // our own expenses dated in the trip now belong to it, so they are shared too
         }
         guard let trip else { return }
-        if let win = SyncCore.winner(tripEvents), win.author != deviceID { applyTrip(win, to: trip) }
-        applyPlaces(tripEvents, to: trip)
+        applyTripUpdates(tripEvents, to: trip)
         if let win = SyncCore.winner(all.filter { $0.entity == "budget" }), win.author != deviceID,
-           let json = win.payload.flatMap({ String(data: $0, encoding: .utf8) }), trip.budgetJSON != json {
+           let json = win.payload.flatMap({ String(data: $0, encoding: .utf8) }),
+           JSONCodec.decode(BudgetPlan.self, from: json) != nil, trip.budgetJSON != json {
             trip.budgetJSON = json
         }
         for (_, group) in Dictionary(grouping: all.filter { $0.entity == "expense" }, by: \.entityID) {
@@ -551,10 +571,14 @@ extension Notification.Name {
     static func reapplySharedTrips(in ctx: ModelContext) {
         for trip in ((try? ctx.fetch(FetchDescriptor<Trip>())) ?? []) where trip.isShared {
             let tripEvents = events(scope: trip.id.uuidString, in: ctx).filter { $0.entity == "trip" }
-            if let win = SyncCore.winner(tripEvents), win.author != deviceID { applyTrip(win, to: trip) }
-            applyPlaces(tripEvents, to: trip)
+            applyTripUpdates(tripEvents, to: trip)
         }
         try? ctx.save()
+    }
+
+    private static func applyTripUpdates(_ tripEvents: [SyncEvent], to trip: Trip) {
+        if let win = SyncCore.winner(tripEvents), win.author != deviceID { applyTrip(win, to: trip) }
+        applyPlaces(tripEvents, to: trip)
     }
 
     private static func applyTrip(_ ev: SyncEvent, to trip: Trip) {
@@ -570,7 +594,7 @@ extension Notification.Name {
         let withPlaces = tripEvents.filter { $0.kind != .delete && $0.payload.flatMap { decode(TripSnap.self, from: $0) }?.places != nil }
         guard let win = SyncCore.winner(withPlaces), win.author != deviceID,
               let places = win.payload.flatMap({ decode(TripSnap.self, from: $0) })?.places,
-              trip.places.map(\.id) != places.map(\.id) else { return }
+              trip.places != places else { return }
         trip.places = places
     }
 
